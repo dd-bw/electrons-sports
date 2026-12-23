@@ -1,0 +1,338 @@
+// 游戏主逻辑：台面、玩家炮台、电子式输入、粒子物理与反应
+const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor } = Chem;
+
+// ---------- 基本状态 ----------
+const canvas = document.getElementById('table');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const CX = W / 2, CY = H / 2;
+
+const state = {
+  protons: 0,
+  orbitIndex: 0,                 // 当前轨道索引（ORBIT_ORDER）
+  config: {},                    // { '1s': 2, ... }
+  selected: 'left',              // 'left' | 'right'
+  particles: [],                 // 台面上的粒子
+  players: [],                   // 玩家角度由房间内序号决定
+  myIndex: 0,
+  roomCount: 1,
+};
+
+const TEMPERATURE = 25; // 默认 25 ℃
+
+// ---------- 玩家与炮台 ----------
+function playerAngle(i, n) {
+  return -Math.PI / 2 + (i / n) * Math.PI * 2; // 从底部开始围成一圈
+}
+
+function turretPos(i, n, side) {
+  const a = playerAngle(i, n);
+  // 炮台在自身位置左右各偏移一点
+  const off = side === 'left' ? -0.12 : 0.12;
+  const rx = CX - 40, ry = CY - 30;
+  return {
+    x: CX + Math.cos(a + off) * rx,
+    y: CY + Math.sin(a + off) * ry,
+  };
+}
+
+function updateRoster(count, myIndex) {
+  state.roomCount = count;
+  state.myIndex = myIndex;
+}
+
+// ---------- 输入：质子与电子式 ----------
+const protonCountEl = document.getElementById('protonCount');
+const protonBallsEl = document.getElementById('protonBalls');
+const electronInput = document.getElementById('electronInput');
+const orbitLabel = document.getElementById('orbitLabel');
+const logEl = document.getElementById('log');
+
+function log(msg) {
+  const div = document.createElement('div');
+  div.textContent = msg;
+  logEl.prepend(div);
+  while (logEl.children.length > 5) logEl.removeChild(logEl.lastChild);
+}
+
+function renderProtons() {
+  protonCountEl.textContent = state.protons;
+  protonBallsEl.innerHTML = '';
+  // 圈内最多画 30 个小球，超出用数字表示
+  const n = Math.min(state.protons, 30);
+  const R = 30;
+  for (let i = 0; i < n; i++) {
+    const b = document.createElement('div');
+    b.className = 'pball';
+    const a = (i / n) * Math.PI * 2;
+    const rr = 8 + (i % 3) * 7;
+    b.style.left = (42 + Math.cos(a) * rr - 4) + 'px';
+    b.style.top = (42 + Math.sin(a) * rr - 4) + 'px';
+    protonBallsEl.appendChild(b);
+  }
+}
+
+function currentOrbit() {
+  return ORBIT_ORDER[state.orbitIndex];
+}
+
+function renderConfig() {
+  const parts = [];
+  for (const orb of ORBIT_ORDER) {
+    if (state.config[orb] !== undefined) parts.push(orb + (state.config[orb] || '⁰'));
+  }
+  electronInput.value = parts.join(' ') || '';
+  orbitLabel.textContent = '当前轨道: ' + currentOrbit();
+}
+
+function commitOrbitValue(value) {
+  const orb = currentOrbit();
+  const v = validOrbitCount(orb, value);
+  if (v === null) {
+    delete state.config[orb]; // 不合法 → 变为空
+    log(`${orb} 电子数 ${value} 不合法（容量 ${orbitCapacity(orb)}），已清空`);
+  } else {
+    state.config[orb] = v;
+  }
+  renderConfig();
+}
+
+// ---------- 键盘监听 ----------
+document.addEventListener('keydown', (e) => {
+  const k = e.key;
+  // 选炮台：Z/X/A 左，M/N/K 右
+  if (['z', 'Z', 'x', 'X', 'a', 'A'].includes(k)) {
+    state.selected = 'left'; log('选中左炮台'); return;
+  }
+  if (['m', 'M', 'n', 'N', 'k', 'K'].includes(k)) {
+    state.selected = 'right'; log('选中右炮台'); return;
+  }
+  // 质子增减
+  if (k === '+') {
+    state.protons = Math.min(state.protons + 1, 118);
+    renderProtons(); return;
+  }
+  if (k === '-') {
+    state.protons = Math.max(state.protons - 1, 0);
+    renderProtons(); return;
+  }
+  // Tab：切轨道（循环）
+  if (k === 'Tab') {
+    e.preventDefault();
+    state.orbitIndex = (state.orbitIndex + 1) % ORBIT_ORDER.length;
+    renderConfig(); return;
+  }
+  // 数字：设置当前轨道电子数（累计成多位数）
+  if (/^[0-9]$/.test(k)) {
+    const orb = currentOrbit();
+    const cur = state.config[orb];
+    const newVal = (typeof cur === 'number' ? cur : 0) * 10 + parseInt(k, 10);
+    commitOrbitValue(newVal);
+    return;
+  }
+  // Backspace：清空当前轨道
+  if (k === 'Backspace') {
+    delete state.config[currentOrbit()];
+    renderConfig(); return;
+  }
+  // Enter：合成粒子
+  if (k === 'Enter') {
+    createParticle();
+    return;
+  }
+});
+
+// ---------- 粒子合成 ----------
+function createParticle() {
+  const P = state.protons;
+  if (P === 0) { log('质子数为 0，无法合成'); return; }
+  const E = totalElectrons(state.config);
+  if (E === null) { log('电子式不合法，跳过'); clearInputs(); return; }
+  const charge = validateSpecies(P, E);
+  if (charge === null) {
+    log(`P=${P}, E=${E} 不构成合法原子/粒子，跳过`);
+    clearInputs();
+    return;
+  }
+  const pos = turretPos(state.myIndex, state.roomCount, state.selected);
+  const cx = CX + (Math.random() - 0.5) * 40;
+  const cy = CY + (Math.random() - 0.5) * 40;
+  // 从炮台向台面中心方向发射
+  const dx = cx - pos.x, dy = cy - pos.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const speed = 3;
+  const p = {
+    x: pos.x, y: pos.y,
+    vx: (dx / len) * speed, vy: (dy / len) * speed,
+    P, q: charge,
+    sym: speciesSymbol(P, charge),
+    color: speciesColor(P),
+    gas: false, alpha: 1, dead: false,
+  };
+  state.particles.push(p);
+  Net.send({ type: 'spawn', particle: { x: p.x, y: p.y, vx: p.vx, vy: p.vy, P: p.P, q: p.q, sym: p.sym, color: p.color } });
+  log(`合成了 ${p.sym}`);
+  clearInputs();
+}
+
+function clearInputs() {
+  state.protons = 0;
+  state.config = {};
+  renderProtons();
+  renderConfig();
+}
+
+// ---------- 物理与反应 ----------
+const COULOMB = 900;    // 库仑力系数（调参用）
+const DIATOMIC = { 1: 'H₂', 7: 'N₂', 8: 'O₂', 9: 'F₂', 17: 'Cl₂' };
+
+function applyPhysics() {
+  const ps = state.particles;
+  for (let i = 0; i < ps.length; i++) {
+    const a = ps[i];
+    for (let j = i + 1; j < ps.length; j++) {
+      const b = ps[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const r2 = dx * dx + dy * dy + 100; // 软化
+      const r = Math.sqrt(r2);
+      let f = (COULOMB * a.q * b.q) / r2;
+      f = Math.max(-2.5, Math.min(2.5, f)); // 限幅
+      const fx = (dx / r) * f, fy = (dy / r) * f;
+      a.vx -= fx; a.vy -= fy;
+      b.vx += fx; b.vy += fy;
+      // 碰撞反应
+      if (r < 20) react(a, b);
+    }
+  }
+  for (const p of ps) {
+    p.vx *= 0.985; p.vy *= 0.985;
+    p.x += p.vx; p.y += p.vy;
+    if (p.gas) {
+      p.vy -= 0.15; // 气体上浮
+      p.alpha -= 0.004;
+      if (p.y < -20 || p.alpha <= 0) p.dead = true;
+    }
+    // 台面边界反弹
+    if (p.x < 10) { p.x = 10; p.vx = Math.abs(p.vx); }
+    if (p.x > W - 10) { p.x = W - 10; p.vx = -Math.abs(p.vx); }
+    if (p.y < 10) { p.y = 10; p.vy = Math.abs(p.vy); }
+    if (p.y > H - 10) { p.y = H - 10; p.vy = -Math.abs(p.vy); }
+  }
+  state.particles = ps.filter((p) => !p.dead);
+}
+
+function react(a, b) {
+  // 同种中性原子 → 双原子气体
+  if (a.q === 0 && b.q === 0 && a.P === b.P && DIATOMIC[a.P]) {
+    makeGas(a, DIATOMIC[a.P]);
+    b.dead = true;
+    log(`发生了反应：生成气体 ${DIATOMIC[a.P]}`);
+    return;
+  }
+  // Na 与 Cl（电荷相反）→ NaCl 盐
+  const pair = (a.P === 11 && b.P === 17) || (a.P === 17 && b.P === 11);
+  if (pair && a.q * b.q < 0) {
+    fuse(a, b, 'NaCl', '#b0bec5');
+    log('反应：Na⁺ + Cl⁻ → NaCl');
+    return;
+  }
+  // H⁺ 与 O²⁻ → H₂O
+  const h2o = (a.P === 1 && a.q > 0 && b.P === 8 && b.q < 0) ||
+              (a.P === 8 && a.q < 0 && b.P === 1 && b.q > 0);
+  if (h2o) {
+    fuse(a, b, 'H₂O', '#4fc3f7');
+    log('反应：H⁺ + O²⁻ → H₂O');
+  }
+}
+
+function makeGas(p, sym) {
+  p.gas = true; p.sym = sym; p.vx *= 0.3; p.vy = -1;
+}
+
+function fuse(a, b, sym, color) {
+  a.sym = sym; a.color = color; a.q = 0;
+  a.vx = (a.vx + b.vx) / 2; a.vy = (a.vy + b.vy) / 2;
+  b.dead = true;
+}
+
+// ---------- 渲染 ----------
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  // 台面中心圈
+  ctx.strokeStyle = '#2c3a52';
+  ctx.beginPath();
+  ctx.arc(CX, CY, 60, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 玩家与炮台
+  const n = state.roomCount;
+  for (let i = 0; i < n; i++) {
+    const mine = i === state.myIndex;
+    for (const side of ['left', 'right']) {
+      const { x, y } = turretPos(i, n, side);
+      const selected = mine && state.selected === side;
+      ctx.beginPath();
+      ctx.arc(x, y, selected ? 12 : 9);
+      ctx.fillStyle = mine ? (selected ? '#ffd54f' : '#ef9a9a') : '#5c6f8f';
+      ctx.fill();
+      if (selected) {
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+      }
+    }
+    // 玩家名/序号
+    const a = playerAngle(i, n);
+    ctx.fillStyle = mine ? '#ffd54f' : '#8aa0c0';
+    ctx.font = '12px sans-serif';
+    ctx.fillText(mine ? '你' : '玩家' + (i + 1), CX + Math.cos(a) * (CX - 20) - 10, CY + Math.sin(a) * (CY - 20));
+  }
+
+  // 粒子
+  for (const p of state.particles) {
+    ctx.globalAlpha = p.alpha;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
+    ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(p.sym, p.x, p.y - 13);
+    ctx.textAlign = 'start';
+    ctx.globalAlpha = 1;
+  }
+}
+
+function loop() {
+  applyPhysics();
+  render();
+  requestAnimationFrame(loop);
+}
+
+// ---------- 联机接入 ----------
+let lastPosSent = 0;
+setInterval(() => {
+  // 定期上报自己的位置附近状态（此处只发心跳，位置由房间序号决定）
+  Net.send({ type: 'ping' });
+}, 5000);
+
+Net.connect('default', (msg) => {
+  if (msg.type === 'roster') {
+    // 服务器广播房间人数与自己的序号
+    updateRoster(msg.count, msg.yourIndex);
+    log(`房间人数: ${msg.count}`);
+  } else if (msg.type === 'spawn' && msg.particle) {
+    const d = msg.particle;
+    state.particles.push({
+      x: d.x, y: d.y, vx: d.vx, vy: d.vy,
+      P: d.P, q: d.q, sym: d.sym, color: d.color,
+      gas: false, alpha: 1, dead: false,
+    });
+  }
+});
+
+// ---------- 启动 ----------
+renderProtons();
+renderConfig();
+log('Z/X/A 选左炮台，M/N/K 选右炮台；+/- 调质子；Tab 切轨道；Enter 合成粒子');
+loop();

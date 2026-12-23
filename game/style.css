@@ -1,0 +1,100 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #10141c;
+  color: #e0e6f0;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+}
+
+#temperature {
+  position: fixed;
+  top: 10px;
+  right: 14px;
+  font-size: 18px;
+  color: #ffd54f;
+  background: rgba(0,0,0,.35);
+  padding: 4px 12px;
+  border-radius: 12px;
+  z-index: 10;
+}
+
+#stage { position: relative; margin-top: 12px; }
+
+#table {
+  background: #1a2230;
+  border: 2px solid #3a4a66;
+  border-radius: 10px;
+}
+
+/* 玩家与炮台覆盖层 */
+#players { position: absolute; inset: 0; pointer-events: none; }
+
+/* 底部输入区 */
+#inputBar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin: 12px 0;
+  padding: 10px 16px;
+  background: #1a2230;
+  border: 1px solid #3a4a66;
+  border-radius: 10px;
+}
+
+#protonBox { text-align: center; }
+
+#protonCircle {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border: 2px solid #ffd54f;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  overflow: hidden;
+}
+#protonCount { font-size: 22px; font-weight: bold; color: #ffd54f; z-index: 1; }
+#protonBalls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pball {
+  position: absolute;
+  width: 8px; height: 8px;
+  background: #ff7043;
+  border-radius: 50%;
+}
+
+#electronBox { display: flex; flex-direction: column; gap: 4px; }
+
+#electronInput {
+  width: 320px;
+  font-size: 18px;
+  padding: 8px 10px;
+  background: #0d1118;
+  border: 1px solid #4a5a76;
+  border-radius: 6px;
+  color: #7cc4ff;
+  font-family: Consolas, monospace;
+}
+#electronInput:focus { outline: 2px solid #7cc4ff; }
+
+#orbitLabel { font-size: 13px; color: #9fb4d8; }
+.hint { font-size: 12px; color: #6b7f9e; }
+
+#log {
+  max-width: 900px;
+  height: 70px;
+  overflow: hidden;
+  font-size: 12px;
+  color: #8aa0c0;
+  padding: 0 10px;
+}
+#log div { opacity: .8; }

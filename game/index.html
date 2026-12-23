@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>electrons-sports · 电子竞技</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 右上角温度 -->
+  <div id="temperature">🌡 25 ℃</div>
+
+  <!-- 台面 -->
+  <div id="stage">
+    <canvas id="table" width="900" height="600"></canvas>
+    <div id="players"></div>
+  </div>
+
+  <!-- 底部输入区 -->
+  <div id="inputBar">
+    <!-- 左侧：质子圈 -->
+    <div id="protonBox" title="质子数（+ / - 调整）">
+      <div id="protonCircle">
+        <span id="protonCount">0</span>
+        <div id="protonBalls"></div>
+      </div>
+      <div class="hint">质子 ( + / - )</div>
+    </div>
+
+    <!-- 电子式文本框 -->
+    <div id="electronBox">
+      <input id="electronInput" type="text" readonly
+             placeholder="Tab 切换轨道，数字键输入电子数" autocomplete="off">
+      <div id="orbitLabel">当前轨道: 1s</div>
+      <div class="hint">Enter 合成粒子</div>
+    </div>
+  </div>
+
+  <div id="log"></div>
+
+  <script src="chem.js"></script>
+  <script src="net.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
