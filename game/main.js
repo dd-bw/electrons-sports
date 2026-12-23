@@ -1,5 +1,5 @@
 // 游戏主逻辑：台面、玩家炮台、电子式输入、粒子物理与反应
-const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor } = Chem;
+const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig } = Chem;
 
 // ---------- 基本状态 ----------
 const canvas = document.getElementById('table');
@@ -77,11 +77,7 @@ function currentOrbit() {
 }
 
 function renderConfig() {
-  const parts = [];
-  for (const orb of ORBIT_ORDER) {
-    if (state.config[orb] !== undefined) parts.push(orb + (state.config[orb] || '⁰'));
-  }
-  electronInput.value = parts.join(' ') || '';
+  electronInput.value = formatConfig(state.config, state.orbitIndex);
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
 }
 
@@ -116,10 +112,16 @@ document.addEventListener('keydown', (e) => {
     state.protons = Math.max(state.protons - 1, 0);
     renderProtons(); return;
   }
-  // Tab：切轨道（循环）
-  if (k === 'Tab') {
+  // Tab/右方向键：切到下一轨道（循环）
+  if (k === 'Tab' || k === 'ArrowRight') {
     e.preventDefault();
     state.orbitIndex = (state.orbitIndex + 1) % ORBIT_ORDER.length;
+    renderConfig(); return;
+  }
+  // 左方向键：切到上一轨道（循环）
+  if (k === 'ArrowLeft') {
+    e.preventDefault();
+    state.orbitIndex = (state.orbitIndex - 1 + ORBIT_ORDER.length) % ORBIT_ORDER.length;
     renderConfig(); return;
   }
   // 数字：设置当前轨道电子数（累计成多位数）

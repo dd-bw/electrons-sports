@@ -78,6 +78,33 @@
     return sym;
   }
 
+  // 上标数字（0-9 及常见两位数）
+  function toSuperscript(n) {
+    const sup = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+                  '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+    return String(n).split('').map((c) => sup[c] || c).join('');
+  }
+
+  /**
+   * 格式化电子式显示：从第 0 个轨道到 upto（含）逐个列出，
+   * 没填电子的轨道补 0。同层（如 2s/2p）之间一个空格，跨层两个空格。
+   * 例：1s²  2s² 2p⁶  3s⁰
+   */
+  function formatConfig(config, upto) {
+    const parts = [];
+    for (let i = 0; i <= upto && i < ORBIT_ORDER.length; i++) {
+      const orb = ORBIT_ORDER[i];
+      const n = config[orb] === undefined ? 0 : config[orb];
+      parts.push(orb + toSuperscript(n));
+    }
+    return parts.reduce((out, part, i) => {
+      if (i === 0) return part;
+      const prevShell = ORBIT_ORDER[i - 1][0];
+      const curShell = ORBIT_ORDER[i][0];
+      return out + (prevShell === curShell ? ' ' : '  ') + part;
+    }, '');
+  }
+
   // 粒子颜色（按元素粗略分类）
   function speciesColor(P) {
     if (P === 1) return '#e8e8e8';       // H
@@ -95,5 +122,6 @@
     ORBIT_ORDER, SUB_CAPACITY, ELEMENTS,
     orbitCapacity, validOrbitCount, totalElectrons,
     validateSpecies, speciesSymbol, speciesColor,
+    toSuperscript, formatConfig,
   };
 });
