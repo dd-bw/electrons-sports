@@ -288,8 +288,8 @@ function applyPhysics() {
   }
   for (const p of ps) {
     p.age = (p.age || 0) + 1 / 60;
-    // 随机运动（质量小的球更活跃）
-    const jitter = 0.3 * Math.min(2, 30 / p.m + 0.6);
+    // 随机运动：很小的随机加速度，只在附近轻微晃动（质量小的稍活跃）
+    const jitter = 0.04 * Math.min(2, 30 / p.m + 0.6);
     p.vx += (Math.random() - 0.5) * jitter;
     p.vy += (Math.random() - 0.5) * jitter;
     p.vx *= 0.985; p.vy *= 0.985;
