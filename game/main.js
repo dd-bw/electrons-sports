@@ -52,6 +52,7 @@ const protonCountEl = document.getElementById('protonCount');
 const protonBallsEl = document.getElementById('protonBalls');
 const electronDisplay = document.getElementById('electronDisplay');
 const orbitLabel = document.getElementById('orbitLabel');
+const electronTotal = document.getElementById('electronTotal');
 const logEl = document.getElementById('log');
 
 function log(msg) {
@@ -123,6 +124,10 @@ function renderConfig() {
     electronDisplay.appendChild(s);
   }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
+  // 圈右上角显示当前输入的电子总数
+  let total = 0;
+  for (const orb of ORBIT_ORDER) total += state.config[orb] || 0;
+  electronTotal.textContent = 'e' + toSuperscript(total);
 }
 
 function setOrbitValue(orb, value) {
@@ -191,10 +196,11 @@ document.addEventListener('keydown', (e) => {
     inputDigit(parseInt(k, 10));
     return;
   }
-  // Esc：清空全部电子与质子
+  // Esc：清空全部电子与质子，选中轨道回到 1s
   if (k === 'Escape') {
     state.config = {};
     state.protons = 0;
+    state.orbitIndex = 0;
     renderProtons();
     renderConfig(); return;
   }
@@ -307,8 +313,8 @@ function applyPhysics() {
       p.alpha -= 0.03;
       if (p.y - p.r > H || p.alpha <= 0) p.dead = true;
     }
-    // 10 秒后自然淡出消失
-    if (p.age > 10) {
+    // 30 秒后自然淡出消失
+    if (p.age > 30) {
       p.alpha -= 0.02;
       if (p.alpha <= 0) p.dead = true;
     }
