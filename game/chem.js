@@ -70,11 +70,11 @@
     return charge;
   }
 
-  /** 生成粒子符号，如 Na+ / Cl- / H */
+  /** 生成粒子符号，电荷部分为角标，如 Na⁺ / O²⁻ / F⁻ / H */
   function speciesSymbol(P, charge) {
     let sym = ELEMENTS[P - 1] || '??';
-    if (charge > 0) sym += '+' + (charge > 1 ? charge : '');
-    else if (charge < 0) sym += '-' + (-charge > 1 ? -charge : '');
+    if (charge > 0) sym += (charge > 1 ? toSuperscript(charge) : '') + '⁺';
+    else if (charge < 0) sym += (-charge > 1 ? toSuperscript(-charge) : '') + '⁻';
     return sym;
   }
 

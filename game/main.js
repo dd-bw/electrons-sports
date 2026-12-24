@@ -9,9 +9,9 @@ const CX = W / 2, CY = H / 2;
 // 圆形盘面半径
 const TABLE_R = Math.min(W, H) / 2 - 10;
 
-// 粒子球半径：按相对原子质量（体积近似随质量增大）变化
+// 粒子球半径：按相对原子质量（体积近似随质量增大）变化，中等元素直径约 80px
 function ballRadius(m) {
-  return Math.max(6, Math.min(18, Math.cbrt(m) * 3.2));
+  return Math.max(12, Math.min(60, Math.cbrt(m) * 13));
 }
 
 const state = {
@@ -183,9 +183,11 @@ document.addEventListener('keydown', (e) => {
     inputDigit(parseInt(k, 10));
     return;
   }
-  // Esc：清空全部电子
+  // Esc：清空全部电子与质子
   if (k === 'Escape') {
     state.config = {};
+    state.protons = 0;
+    renderProtons();
     renderConfig(); return;
   }
   // Backspace：当前轨道归 0，光标往前挪一个轨道
@@ -219,7 +221,7 @@ function createParticle() {
   // 出生点向盘内收，避免一出生就出界消失
   const cdx = pos.x - CX, cdy = pos.y - CY;
   const cl = Math.hypot(cdx, cdy) || 1;
-  const maxD = TABLE_R - 26;
+  const maxD = TABLE_R - ballRadius(massOf(P)) - 6;
   const sx = CX + cdx / cl * Math.min(cl, maxD);
   const sy = CY + cdy / cl * Math.min(cl, maxD);
   const cx = CX + (Math.random() - 0.5) * 40;
@@ -277,6 +279,17 @@ function applyPhysics() {
     }
   }
   for (const p of ps) {
+    p.age = (p.age || 0) + 1 / 60;
+    // 随机运动（质量小的球更活跃）
+    const jitter = 0.3 * Math.min(2, 30 / p.m + 0.6);
+    p.vx += (Math.random() - 0.5) * jitter;
+    p.vy += (Math.random() - 0.5) * jitter;
+    // 未淡出时向边缘缓慢漂移
+    if (!p.fading) {
+      const rd = Math.hypot(p.x - CX, p.y - CY) || 1;
+      p.vx += (p.x - CX) / rd * 0.05;
+      p.vy += (p.y - CY) / rd * 0.05;
+    }
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
     if (p.gas) {
@@ -284,9 +297,19 @@ function applyPhysics() {
       p.alpha -= 0.004;
       if (p.y < -20 || p.alpha <= 0) p.dead = true;
     }
-    // 圆形盘面：粒子（含气体）超出边界即消失
+    // 出边界：开始淡出并向下落下
     const d = Math.hypot(p.x - CX, p.y - CY);
-    if (d > TABLE_R - p.r * 0.3) p.dead = true;
+    if (d > TABLE_R - p.r * 0.6) p.fading = true;
+    if (p.fading) {
+      p.vy += 0.3;
+      p.alpha -= 0.03;
+      if (p.y - p.r > H || p.alpha <= 0) p.dead = true;
+    }
+    // 10 秒后自然淡出消失
+    if (p.age > 10) {
+      p.alpha -= 0.02;
+      if (p.alpha <= 0) p.dead = true;
+    }
   }
   state.particles = ps.filter((p) => !p.dead);
 }
@@ -332,6 +355,13 @@ function react(a, b) {
   if (h2o) {
     fuse(a, b, 'H₂O', '#4fc3f7');
     log('反应：H⁺ + O²⁻ → H₂O');
+    return;
+  }
+  // 通用中和：带相反电荷的离子相遇化合成中性化合物
+  if (a.q * b.q < 0) {
+    const strip = (s) => s.replace(/[\u2070-\u209F]/g, ''); // 去掉角标电荷
+    fuse(a, b, strip(a.sym) + strip(b.sym), '#a1887f');
+    log(`反应：${a.sym} + ${b.sym} → ${strip(a.sym)}${strip(b.sym)}`);
   }
 }
 
