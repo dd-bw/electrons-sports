@@ -60,13 +60,26 @@
    * 由质子数 P 与电子数 E 判断是否为合法原子/离子。
    * 原子：E == P；离子：E 与 P 相差不超过 4。返回电荷数（P-E），不合法返回 null。
    */
+  // 各元素可实现的电荷（按族划分，取常见价态）：电荷正负由电子数决定
+  function allowedCharges(P) {
+    if (P === 1) return [1, 0, -1];                              // H：⁺/0/⁻
+    if ([10, 18, 36, 54, 86, 118].includes(P)) return [0];       // 稀有气体
+    if ([3, 11, 19, 37, 55, 87].includes(P)) return [0, 1];      // ⅠA：⁺
+    if ([4, 12, 20, 38, 56, 88].includes(P)) return [0, 2];      // ⅡA：²⁺
+    if ([5, 13, 31, 49, 81, 113].includes(P)) return [0, 3];     // ⅢA：³⁺
+    if ([6, 14, 32, 50, 82, 114].includes(P)) return [0, 4, -4]; // ⅣA
+    if ([7, 15, 33, 51, 83].includes(P)) return [0, 3, -3];      // ⅤA
+    if ([8, 16, 34, 52, 84].includes(P)) return [0, -2];         // ⅥA：²⁻
+    if ([9, 17, 35, 53, 85, 117].includes(P)) return [0, -1];    // ⅦA：⁻
+    return [0, 1, 2, 3];                                         // 过渡金属及其后：常见正价
+  }
+
   function validateSpecies(P, E) {
     if (!Number.isInteger(P) || P < 1 || P > ELEMENTS.length) return null;
-    if (!Number.isInteger(E) || E < 0) return null;
+    if (!Number.isInteger(E) || E < 0 || E > 130) return null;
     const charge = P - E;
-    if (charge !== 0 && Math.abs(charge) > 4) return null;
-    // 常见价态范围内即可，离子电荷不超过 ±4
-    if (E > 130) return null;
+    // 电荷必须是该元素可实现的价态（如不可能有 0 电子的 Na 离子）
+    if (!allowedCharges(P).includes(charge)) return null;
     return charge;
   }
 
@@ -168,7 +181,7 @@
   return {
     ORBIT_ORDER, SUB_CAPACITY, ELEMENTS,
     orbitCapacity, validOrbitCount, totalElectrons,
-    validateSpecies, speciesSymbol, speciesColor,
+    validateSpecies, speciesSymbol, speciesColor, allowedCharges,
     toSuperscript, formatConfig,
     MASS, massOf,
   };

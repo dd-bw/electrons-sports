@@ -166,9 +166,11 @@ document.addEventListener('keydown', (e) => {
     state.protons = Math.max(state.protons - 1, 0);
     renderProtons(); return;
   }
-  // Tab/右方向键：切到下一轨道（循环）
+  // Tab/右方向键：切到下一轨道（循环），离开时按轨道容量把电子补满
   if (k === 'Tab' || k === 'ArrowRight') {
     e.preventDefault();
+    const leaving = currentOrbit();
+    state.config[leaving] = orbitCapacity(leaving);
     state.orbitIndex = (state.orbitIndex + 1) % ORBIT_ORDER.length;
     renderConfig(); return;
   }
