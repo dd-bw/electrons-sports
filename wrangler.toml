@@ -2,6 +2,11 @@ name = "electrons-sports"
 main = "worker/index.js"
 compatibility_date = "2024-09-01"
 
+# 静态资源：游戏前端（仓库根目录 wrangler deploy 即可完整部署）
+[assets]
+directory = "./game"
+binding = "ASSETS"
+
 [durable_objects]
 bindings = [
   { name = "ROOM", class_name = "RoomDO" }

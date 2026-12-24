@@ -22,9 +22,14 @@
 
 通过 Cloudflare Workers + Durable Objects 的 WebSocket 房间实现多端同步（房间内广播玩家位置与粒子状态）。
 
-## 部署
+## 部署（Cloudflare）
 
-这是一个网页部署项目，部署到 Cloudflare 由仓库所有者自行完成（`wrangler deploy`），本仓库只提供代码与 Worker 定义。
+仓库根目录已配置好 `wrangler.toml`（Worker 入口 + Durable Object + 静态资源托管 `game/`），整个仓库推到 GitHub 后，在 Cloudflare 两种方式都可以直接部署，无需进入任何子目录：
+
+- **Git 集成**：Cloudflare Dashboard → Workers & Pages → 创建 → 连接本 GitHub 仓库，构建命令留空即可；
+- **命令行**：`npx wrangler deploy`。
+
+静态页面（`game/`）由 Workers 静态资源自动托管在根路径，联机房间走 `/ws?room=<房间名>` 的 WebSocket。
 
 ## 目录结构
 
