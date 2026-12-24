@@ -46,15 +46,16 @@ body {
 }
 
 #protonBox { text-align: center; position: relative; }
-/* 右上角：当前输入的电子总数（圆圈外，不重叠） */
+/* 右上角：当前输入的电子总数（完全在圆圈外，不重叠） */
 #electronTotal {
   position: absolute;
-  top: -10px;
-  right: -22px;
+  top: -18px;
+  right: -36px;
   font-size: 18px;
   font-weight: bold;
   color: #7cc4ff;
   z-index: 2;
+  white-space: nowrap;
 }
 #electronTotal sup { font-size: 12px; }
 

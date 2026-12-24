@@ -124,10 +124,10 @@ function renderConfig() {
     electronDisplay.appendChild(s);
   }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
-  // 圈右上角显示当前输入的电子总数，格式 e^-:{n}（^- 后为角标）
+  // 圈右上角显示当前输入的电子总数，格式 e⁻:n（仅 - 为角标）
   let total = 0;
   for (const orb of ORBIT_ORDER) total += state.config[orb] || 0;
-  electronTotal.innerHTML = 'e<sup>-:' + total + '</sup>';
+  electronTotal.innerHTML = 'e<sup>-</sup>:' + total;
 }
 
 function setOrbitValue(orb, value) {
@@ -293,11 +293,16 @@ function applyPhysics() {
     }
   }
   for (const p of ps) {
-    p.age = (p.age || 0) + 1 / 60;
     // 随机运动：很小的随机加速度，只在附近轻微晃动（质量小的稍活跃）
     const jitter = 0.04 * Math.min(2, 30 / p.m + 0.6);
     p.vx += (Math.random() - 0.5) * jitter;
     p.vy += (Math.random() - 0.5) * jitter;
+    // 所有粒子有轻微向中心的趋势（幅度与随机偏移相当）
+    if (!p.fading) {
+      const rd = Math.hypot(p.x - CX, p.y - CY) || 1;
+      p.vx -= (p.x - CX) / rd * 0.04;
+      p.vy -= (p.y - CY) / rd * 0.04;
+    }
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
     if (p.gas) {
@@ -312,11 +317,6 @@ function applyPhysics() {
       p.vy += 0.3;
       p.alpha -= 0.03;
       if (p.y - p.r > H || p.alpha <= 0) p.dead = true;
-    }
-    // 30 秒后自然淡出消失
-    if (p.age > 30) {
-      p.alpha -= 0.02;
-      if (p.alpha <= 0) p.dead = true;
     }
   }
   state.particles = ps.filter((p) => !p.dead);
@@ -342,6 +342,13 @@ function elasticCollide(a, b) {
   }
 }
 
+function isIon(p, P, q) { return p.P === P && p.q === q; }
+
+// 在 (x,y) 附近找一个满足条件的粒子
+function findNearby(pred, x, y) {
+  return state.particles.find((p) => pred(p) && Math.hypot(p.x - x, p.y - y) < 130);
+}
+
 function react(a, b) {
   // 同种中性原子 → 双原子气体
   if (a.q === 0 && b.q === 0 && a.P === b.P && DIATOMIC[a.P]) {
@@ -350,26 +357,45 @@ function react(a, b) {
     log(`发生了反应：生成气体 ${DIATOMIC[a.P]}`);
     return;
   }
-  // Na 与 Cl（电荷相反）→ NaCl 盐
-  const pair = (a.P === 11 && b.P === 17) || (a.P === 17 && b.P === 11);
-  if (pair && a.q * b.q < 0) {
+  // H⁺ + O²⁻ → OH⁻（不直接生成 H₂O）
+  if ((isIon(a, 1, 1) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 1, 1))) {
+    fuse(a, b, 'OH⁻', '#4fc3f7', -1);
+    log('反应：H⁺ + O²⁻ → OH⁻');
+    return;
+  }
+  // H⁺ + OH⁻ → H₂O
+  if ((isIon(a, 1, 1) && b.sym === 'OH⁻') || (isIon(b, 1, 1) && a.sym === 'OH⁻')) {
+    fuse(a, b, 'H₂O', '#4fc3f7');
+    log('反应：H⁺ + OH⁻ → H₂O');
+    return;
+  }
+  // Na⁺ + Cl⁻ → NaCl
+  if ((isIon(a, 11, 1) && isIon(b, 17, -1)) || (isIon(a, 17, -1) && isIon(b, 11, 1))) {
     fuse(a, b, 'NaCl', '#b0bec5');
     log('反应：Na⁺ + Cl⁻ → NaCl');
     return;
   }
-  // H⁺ 与 O²⁻ → H₂O
-  const h2o = (a.P === 1 && a.q > 0 && b.P === 8 && b.q < 0) ||
-              (a.P === 8 && a.q < 0 && b.P === 1 && b.q > 0);
-  if (h2o) {
-    fuse(a, b, 'H₂O', '#4fc3f7');
-    log('反应：H⁺ + O²⁻ → H₂O');
+  // C⁴⁺ + 3O²⁻ → CO₃²⁻（碰撞一对 O²⁻，再找附近一个 O²⁻）
+  if ((isIon(a, 6, 4) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 6, 4))) {
+    const extra = findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 8, -2),
+      (a.x + b.x) / 2, (a.y + b.y) / 2);
+    if (extra) {
+      fuse(a, b, 'CO₃²⁻', '#c8d8e8', -2);
+      extra.dead = true;
+      log('反应：C⁴⁺ + 3O²⁻ → CO₃²⁻');
+    }
     return;
   }
-  // 通用中和：带相反电荷的离子相遇化合成中性化合物
-  if (a.q * b.q < 0) {
-    const strip = (s) => s.replace(/[\u2070-\u209F]/g, ''); // 去掉角标电荷
-    fuse(a, b, strip(a.sym) + strip(b.sym), '#a1887f');
-    log(`反应：${a.sym} + ${b.sym} → ${strip(a.sym)}${strip(b.sym)}`);
+  // 2Na⁺ + CO₃²⁻ → Na₂CO₃
+  if ((isIon(a, 11, 1) && b.sym === 'CO₃²⁻') || (isIon(b, 11, 1) && a.sym === 'CO₃²⁻')) {
+    const extra = findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 11, 1),
+      (a.x + b.x) / 2, (a.y + b.y) / 2);
+    if (extra) {
+      fuse(a, b, 'Na₂CO₃', '#d9d9d9', 0);
+      extra.dead = true;
+      log('反应：2Na⁺ + CO₃²⁻ → Na₂CO₃');
+    }
+    return;
   }
 }
 
@@ -377,8 +403,8 @@ function makeGas(p, sym) {
   p.gas = true; p.sym = sym; p.vx *= 0.3; p.vy = -1;
 }
 
-function fuse(a, b, sym, color) {
-  a.sym = sym; a.color = color; a.q = 0;
+function fuse(a, b, sym, color, q = 0) {
+  a.sym = sym; a.color = color; a.q = q;
   a.vx = (a.vx + b.vx) / 2; a.vy = (a.vy + b.vy) / 2;
   b.dead = true;
 }
