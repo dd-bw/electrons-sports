@@ -124,10 +124,10 @@ function renderConfig() {
     electronDisplay.appendChild(s);
   }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
-  // 圈右上角显示当前输入的电子总数
+  // 圈右上角显示当前输入的电子总数，格式 e^-:{n}（^- 后为角标）
   let total = 0;
   for (const orb of ORBIT_ORDER) total += state.config[orb] || 0;
-  electronTotal.textContent = 'e' + toSuperscript(total);
+  electronTotal.innerHTML = 'e<sup>-:' + total + '</sup>';
 }
 
 function setOrbitValue(orb, value) {
