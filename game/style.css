@@ -96,6 +96,14 @@ body {
   border: 1px solid transparent;
   white-space: nowrap;
 }
+/* 跨层轨道之间用更大的间距 */
+#electronDisplay .orb.shellgap {
+  margin-left: 16px;
+}
+/* 未选中且电子数为 0 的轨道：灰色半透明 */
+#electronDisplay .orb.zero {
+  color: rgba(124, 196, 255, .35);
+}
 /* 当前选中的轨道高亮框出 */
 #electronDisplay .orb.sel {
   border-color: #ffd54f;

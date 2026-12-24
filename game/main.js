@@ -83,7 +83,8 @@ function currentOrbit() {
 }
 
 function renderConfig() {
-  // 显示按层排序（3d 在 4s 前面），逐个轨道一个 span，当前轨道高亮
+  // 显示按层排序（3d 在 4s 前面），逐个轨道一个 span，当前轨道高亮。
+  // 未选中且末尾连续 0 电子的轨道不显示；未选中的 0 电子轨道灰色半透明。
   const upto = state.orbitIndex;
   const orbs = [];
   for (let i = 0; i <= upto; i++) orbs.push(ORBIT_ORDER[i]);
@@ -92,18 +93,33 @@ function renderConfig() {
     const kb = [parseInt(b[0], 10), 'spdf'.indexOf(b[1])];
     return ka[0] - kb[0] || ka[1] - kb[1];
   });
+  const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
+  // 从后往前隐藏：未选中且电子数为 0 的末尾轨道
+  const shown = orbs.filter((orb, i) => {
+    if (orb === currentOrbit()) return true;
+    if (val(orb) !== 0) return true;
+    return orbs.slice(i + 1).some((o) => val(o) !== 0 || o === currentOrbit());
+  });
   electronDisplay.innerHTML = '';
-  if (orbs.length === 0) {
+  if (shown.length === 0) {
     const s = document.createElement('span');
     s.className = 'empty';
     s.textContent = '尚未选择轨道';
     electronDisplay.appendChild(s);
   }
-  for (const orb of orbs) {
+  let prevShell = null;
+  for (const orb of shown) {
     const s = document.createElement('span');
-    const n = state.config[orb] === undefined ? 0 : state.config[orb];
-    s.className = 'orb' + (orb === currentOrbit() ? ' sel' : '');
+    const n = val(orb);
     s.textContent = orb + toSuperscript(n);
+    const cls = ['orb'];
+    if (orb === currentOrbit()) cls.push('sel');
+    if (orb !== currentOrbit() && n === 0) cls.push('zero');
+    // 跨层间距大于同层间距
+    const shell = orb[0];
+    if (prevShell !== null && shell !== prevShell) cls.push('shellgap');
+    prevShell = shell;
+    s.className = cls.join(' ');
     electronDisplay.appendChild(s);
   }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
@@ -167,14 +183,15 @@ document.addEventListener('keydown', (e) => {
     inputDigit(parseInt(k, 10));
     return;
   }
-  // Esc：当前轨道电子数直接归 0
+  // Esc：清空全部电子
   if (k === 'Escape') {
-    setOrbitValue(currentOrbit(), 0);
-    return;
+    state.config = {};
+    renderConfig(); return;
   }
-  // Backspace：清空当前轨道
+  // Backspace：当前轨道归 0，光标往前挪一个轨道
   if (k === 'Backspace') {
-    delete state.config[currentOrbit()];
+    setOrbitValue(currentOrbit(), 0);
+    state.orbitIndex = (state.orbitIndex - 1 + ORBIT_ORDER.length) % ORBIT_ORDER.length;
     renderConfig(); return;
   }
   // Enter：合成粒子
@@ -331,7 +348,7 @@ function fuse(a, b, sym, color) {
 // ---------- 渲染 ----------
 function render() {
   ctx.clearRect(0, 0, W, H);
-  // �形台面
+  // 圆形台面
   ctx.beginPath();
   ctx.arc(CX, CY, TABLE_R, 0, Math.PI * 2);
   ctx.fillStyle = '#1a2230';
@@ -353,7 +370,7 @@ function render() {
       const { x, y } = turretPos(i, n, side);
       const selected = mine && state.selected === side;
       ctx.beginPath();
-      ctx.arc(x, y, selected ? 12 : 9);
+      ctx.arc(x, y, selected ? 12 : 9, 0, Math.PI * 2);
       ctx.fillStyle = mine ? (selected ? '#ffd54f' : '#ef9a9a') : '#5c6f8f';
       ctx.fill();
       if (selected) {
