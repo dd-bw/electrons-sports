@@ -255,6 +255,7 @@ function createParticle() {
 function clearInputs() {
   state.protons = 0;
   state.config = {};
+  state.orbitIndex = 0; // 选中轨道回到 1s
   renderProtons();
   renderConfig();
 }
@@ -291,12 +292,6 @@ function applyPhysics() {
     const jitter = 0.3 * Math.min(2, 30 / p.m + 0.6);
     p.vx += (Math.random() - 0.5) * jitter;
     p.vy += (Math.random() - 0.5) * jitter;
-    // 未淡出时向边缘缓慢漂移（中心到边缘约 30 秒）
-    if (!p.fading) {
-      const rd = Math.hypot(p.x - CX, p.y - CY) || 1;
-      p.vx += (p.x - CX) / rd * 0.0025;
-      p.vy += (p.y - CY) / rd * 0.0025;
-    }
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
     if (p.gas) {
