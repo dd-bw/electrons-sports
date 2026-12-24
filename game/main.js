@@ -166,11 +166,17 @@ document.addEventListener('keydown', (e) => {
     state.protons = Math.max(state.protons - 1, 0);
     renderProtons(); return;
   }
-  // Tab/右方向键：切到下一轨道（循环），离开时按轨道容量把电子补满
-  if (k === 'Tab' || k === 'ArrowRight') {
+  // Tab：切到下一轨道（循环），离开时按轨道容量把电子补满
+  if (k === 'Tab') {
     e.preventDefault();
     const leaving = currentOrbit();
     state.config[leaving] = orbitCapacity(leaving);
+    state.orbitIndex = (state.orbitIndex + 1) % ORBIT_ORDER.length;
+    renderConfig(); return;
+  }
+  // 右方向键：只切轨道，不补满
+  if (k === 'ArrowRight') {
+    e.preventDefault();
     state.orbitIndex = (state.orbitIndex + 1) % ORBIT_ORDER.length;
     renderConfig(); return;
   }
@@ -209,9 +215,8 @@ document.addEventListener('keydown', (e) => {
 function createParticle() {
   const P = state.protons;
   if (P === 0) { log('质子数为 0，无法合成'); return; }
-  // 未输入任何电子时按中性原子处理（E = P）
-  const hasElectrons = Object.keys(state.config).length > 0;
-  const E = hasElectrons ? totalElectrons(state.config) : P;
+  // 未填电子即 E=0：按价态校验决定合法性（H⁺ 可行，其他元素 0 电子离子不合法）
+  const E = totalElectrons(state.config);
   if (E === null) { log('电子式不合法，跳过'); clearInputs(); return; }
   const charge = validateSpecies(P, E);
   if (charge === null) {
