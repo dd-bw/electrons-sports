@@ -284,11 +284,11 @@ function applyPhysics() {
     const jitter = 0.3 * Math.min(2, 30 / p.m + 0.6);
     p.vx += (Math.random() - 0.5) * jitter;
     p.vy += (Math.random() - 0.5) * jitter;
-    // 未淡出时向边缘缓慢漂移
+    // 未淡出时向边缘缓慢漂移（中心到边缘约 30 秒）
     if (!p.fading) {
       const rd = Math.hypot(p.x - CX, p.y - CY) || 1;
-      p.vx += (p.x - CX) / rd * 0.05;
-      p.vy += (p.y - CY) / rd * 0.05;
+      p.vx += (p.x - CX) / rd * 0.0025;
+      p.vy += (p.y - CY) / rd * 0.0025;
     }
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
@@ -455,13 +455,22 @@ function render() {
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fillStyle = p.color;
     ctx.fill();
-    ctx.fillStyle = '#111';
-    ctx.font = 'bold 10px sans-serif';
+    // 符号写在球的中间，字号随球大小调整，颜色按背景亮度自适应
+    const fs = Math.max(10, Math.round(p.r * 0.85));
+    ctx.font = 'bold ' + fs + 'px sans-serif';
+    ctx.fillStyle = textColorOn(p.color);
     ctx.textAlign = 'center';
-    ctx.fillText(p.sym, p.x, p.y - p.r - 3);
+    ctx.fillText(p.sym, p.x, p.y + fs * 0.35);
     ctx.textAlign = 'start';
     ctx.globalAlpha = 1;
   }
+}
+
+// 按背景颜色亮度选择可读的文字颜色
+function textColorOn(hex) {
+  const c = parseInt(hex.slice(1), 16);
+  const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#1a1a1a' : '#f5f5f5';
 }
 
 function loop() {

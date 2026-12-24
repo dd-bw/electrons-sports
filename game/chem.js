@@ -128,17 +128,41 @@
     }, '');
   }
 
-  // 粒子颜色（按元素粗略分类）
+  // 粒子颜色：模拟现实中物质的颜色（接近即可）
   function speciesColor(P) {
-    if (P === 1) return '#e8e8e8';       // H
-    if ([6, 14, 32].includes(P)) return '#4a4a4a'; // 碳族深色
-    if ([8, 16, 34, 52, 84].includes(P)) return '#ffd54f'; // 氧族黄
-    if ([7, 15, 33, 51, 83].includes(P)) return '#7cc4ff'; // 氮族蓝
-    if ([9, 17, 35, 53].includes(P)) return '#b9f6ca';   // 卤素绿
-    if ([2, 10, 18, 36, 54, 86].includes(P)) return '#ce93d8'; // 稀有气体紫
-    if (P <= 20) return '#ef9a9a';       // 活泼金属红
-    if ([29, 47, 79, 26, 28, 78].includes(P)) return '#ffb74d'; // 过渡金属橙
-    return '#90caf9';                    // 其他
+    // 常见元素的真实观感
+    const specific = {
+      1: '#dbe4ec',  // H：无色气体，淡白
+      2: '#cbb9e6',  // He：放电淡紫
+      6: '#30343a',  // C：石墨黑
+      7: '#d3e2ec',  // N：无色，淡蓝白
+      8: '#dde9f2',  // O：无色，淡蓝白
+      9: '#dfe8c8',  // F：淡黄绿
+      15: '#ecd9a0', // P：黄白
+      16: '#e0b83c', // S：硫黄
+      17: '#cadda0', // Cl：黄绿
+      35: '#a85f3f', // Br：红棕
+      53: '#8d7fa6', // I：紫灰
+      26: '#97a0aa', // Fe：铁灰
+      27: '#a2a8b0', // Co：银灰
+      28: '#b3a48e', // Ni：略带暖的银灰
+      29: '#c67a44', // Cu：铜橙
+      30: '#bfc6cd', // Zn：蓝白
+      47: '#c8ccd4', // Ag：银白
+      78: '#a8b0b8', // Pt：银灰
+      79: '#e3b23c', // Au：金
+      80: '#cfd6dc', // Hg：银白
+      82: '#5f6a72', // Pb：暗灰蓝
+      92: '#4a5560', // U：深灰
+    };
+    if (specific[P]) return specific[P];
+    if ([3, 11, 19, 37, 55, 87].includes(P)) return '#c4ccd4';   // 碱金属：银白略软
+    if ([4, 12, 20, 38, 56, 88].includes(P)) return '#c8ced6';   // 碱土金属
+    if ([10, 18, 36, 54, 86, 118].includes(P)) return '#d6d2e8'; // 稀有气体：近无色
+    if ([9, 17, 35, 53, 85, 117].includes(P)) return '#c6d9a0';  // 卤素：黄绿系
+    if ([14, 32, 33, 51, 83].includes(P)) return '#8b939c';      // 类金属：灰
+    if (P <= 20) return '#c4ccd4';                               // 轻金属：银灰
+    return '#9aa3ad';                                            // 过渡/重金属：金属灰
   }
 
   return {
