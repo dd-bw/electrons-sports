@@ -107,21 +107,24 @@
 
   /**
    * 格式化电子式显示：从第 0 个轨道到 upto（含）逐个列出，
-   * 没填电子的轨道补 0。同层（如 2s/2p）之间一个空格，跨层两个空格。
+   * 没填电子的轨道补 0。显示按层排序（如 3d 在 4s 前面），
+   * 同层之间一个空格，跨层两个空格。
    * 例：1s²  2s² 2p⁶  3s⁰
    */
   function formatConfig(config, upto) {
-    const parts = [];
-    for (let i = 0; i <= upto && i < ORBIT_ORDER.length; i++) {
-      const orb = ORBIT_ORDER[i];
+    const orbs = [];
+    for (let i = 0; i <= upto && i < ORBIT_ORDER.length; i++) orbs.push(ORBIT_ORDER[i]);
+    orbs.sort((a, b) => {
+      const ka = [parseInt(a[0], 10), 'spdf'.indexOf(a[1])];
+      const kb = [parseInt(b[0], 10), 'spdf'.indexOf(b[1])];
+      return ka[0] - kb[0] || ka[1] - kb[1];
+    });
+    return orbs.reduce((out, orb, i) => {
       const n = config[orb] === undefined ? 0 : config[orb];
-      parts.push(orb + toSuperscript(n));
-    }
-    return parts.reduce((out, part, i) => {
+      const part = orb + toSuperscript(n);
       if (i === 0) return part;
-      const prevShell = ORBIT_ORDER[i - 1][0];
-      const curShell = ORBIT_ORDER[i][0];
-      return out + (prevShell === curShell ? ' ' : '  ') + part;
+      const prev = orbs[i - 1];
+      return out + (prev[0] === orb[0] ? ' ' : '  ') + part;
     }, '');
   }
 

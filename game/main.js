@@ -1,11 +1,18 @@
 // 游戏主逻辑：台面、玩家炮台、电子式输入、粒子物理与反应
-const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig, massOf } = Chem;
+const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig, massOf, toSuperscript } = Chem;
 
 // ---------- 基本状态 ----------
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
 const CX = W / 2, CY = H / 2;
+// 圆形盘面半径
+const TABLE_R = Math.min(W, H) / 2 - 10;
+
+// 粒子球半径：按相对原子质量（体积近似随质量增大）变化
+function ballRadius(m) {
+  return Math.max(6, Math.min(18, Math.cbrt(m) * 3.2));
+}
 
 const state = {
   protons: 0,
@@ -27,12 +34,11 @@ function playerAngle(i, n) {
 
 function turretPos(i, n, side) {
   const a = playerAngle(i, n);
-  // 炮台在自身位置左右各偏移一点
+  // 炮台在自身位置左右各偏移一点，固定在圆盘边缘
   const off = side === 'left' ? -0.12 : 0.12;
-  const rx = CX - 40, ry = CY - 30;
   return {
-    x: CX + Math.cos(a + off) * rx,
-    y: CY + Math.sin(a + off) * ry,
+    x: CX + Math.cos(a + off) * TABLE_R,
+    y: CY + Math.sin(a + off) * TABLE_R,
   };
 }
 
@@ -44,7 +50,7 @@ function updateRoster(count, myIndex) {
 // ---------- 输入：质子与电子式 ----------
 const protonCountEl = document.getElementById('protonCount');
 const protonBallsEl = document.getElementById('protonBalls');
-const electronInput = document.getElementById('electronInput');
+const electronDisplay = document.getElementById('electronDisplay');
 const orbitLabel = document.getElementById('orbitLabel');
 const logEl = document.getElementById('log');
 
@@ -77,7 +83,29 @@ function currentOrbit() {
 }
 
 function renderConfig() {
-  electronInput.value = formatConfig(state.config, state.orbitIndex);
+  // 显示按层排序（3d 在 4s 前面），逐个轨道一个 span，当前轨道高亮
+  const upto = state.orbitIndex;
+  const orbs = [];
+  for (let i = 0; i <= upto; i++) orbs.push(ORBIT_ORDER[i]);
+  orbs.sort((a, b) => {
+    const ka = [parseInt(a[0], 10), 'spdf'.indexOf(a[1])];
+    const kb = [parseInt(b[0], 10), 'spdf'.indexOf(b[1])];
+    return ka[0] - kb[0] || ka[1] - kb[1];
+  });
+  electronDisplay.innerHTML = '';
+  if (orbs.length === 0) {
+    const s = document.createElement('span');
+    s.className = 'empty';
+    s.textContent = '尚未选择轨道';
+    electronDisplay.appendChild(s);
+  }
+  for (const orb of orbs) {
+    const s = document.createElement('span');
+    const n = state.config[orb] === undefined ? 0 : state.config[orb];
+    s.className = 'orb' + (orb === currentOrbit() ? ' sel' : '');
+    s.textContent = orb + toSuperscript(n);
+    electronDisplay.appendChild(s);
+  }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
 }
 
@@ -103,12 +131,12 @@ document.addEventListener('keydown', (e) => {
   if (['m', 'M', 'n', 'N', 'k', 'K'].includes(k)) {
     state.selected = 'right'; log('选中右炮台'); return;
   }
-  // 质子增减：物理键盘 "-" 减、"=" 加（不依赖上挡的 + / _）
+  // 质子增减：物理键盘 "=" 或 "+" 加；"-"、"_"、"—" 减
   if (k === '=' || k === '+') {
     state.protons = Math.min(state.protons + 1, 118);
     renderProtons(); return;
   }
-  if (k === '-') {
+  if (k === '-' || k === '_' || k === '—') {
     state.protons = Math.max(state.protons - 1, 0);
     renderProtons(); return;
   }
@@ -159,20 +187,27 @@ function createParticle() {
     return;
   }
   const pos = turretPos(state.myIndex, state.roomCount, state.selected);
+  // 出生点向盘内收，避免一出生就出界消失
+  const cdx = pos.x - CX, cdy = pos.y - CY;
+  const cl = Math.hypot(cdx, cdy) || 1;
+  const maxD = TABLE_R - 26;
+  const sx = CX + cdx / cl * Math.min(cl, maxD);
+  const sy = CY + cdy / cl * Math.min(cl, maxD);
   const cx = CX + (Math.random() - 0.5) * 40;
   const cy = CY + (Math.random() - 0.5) * 40;
   // 从炮台向台面中心方向发射
-  const dx = cx - pos.x, dy = cy - pos.y;
+  const dx = cx - sx, dy = cy - sy;
   const len = Math.hypot(dx, dy) || 1;
   const speed = 3;
   const p = {
-    x: pos.x, y: pos.y,
+    x: sx, y: sy,
     vx: (dx / len) * speed, vy: (dy / len) * speed,
     P, q: charge, m: massOf(P),
     sym: speciesSymbol(P, charge),
     color: speciesColor(P),
     gas: false, alpha: 1, dead: false,
   };
+  p.r = ballRadius(p.m);
   state.particles.push(p);
   Net.send({ type: 'spawn', particle: { x: p.x, y: p.y, vx: p.vx, vy: p.vy, P: p.P, q: p.q, sym: p.sym, color: p.color } });
   log(`合成了 ${p.sym}`);
@@ -206,7 +241,7 @@ function applyPhysics() {
       a.vx -= fx / a.m; a.vy -= fy / a.m;
       b.vx += fx / b.m; b.vy += fy / b.m;
       // 球体碰撞：按质量弹性碰撞，并检查反应
-      if (r < 20) {
+      if (r < a.r + b.r) {
         elasticCollide(a, b, r);
         react(a, b);
       }
@@ -220,17 +255,15 @@ function applyPhysics() {
       p.alpha -= 0.004;
       if (p.y < -20 || p.alpha <= 0) p.dead = true;
     }
-    // 台面边界反弹
-    if (p.x < 10) { p.x = 10; p.vx = Math.abs(p.vx); }
-    if (p.x > W - 10) { p.x = W - 10; p.vx = -Math.abs(p.vx); }
-    if (p.y < 10) { p.y = 10; p.vy = Math.abs(p.vy); }
-    if (p.y > H - 10) { p.y = H - 10; p.vy = -Math.abs(p.vy); }
+    // 圆形盘面：粒子（含气体）超出边界即消失
+    const d = Math.hypot(p.x - CX, p.y - CY);
+    if (d > TABLE_R - p.r * 0.3) p.dead = true;
   }
   state.particles = ps.filter((p) => !p.dead);
 }
 
 // 一维弹性碰撞（沿碰撞法线方向，按质量分配动量）
-function elasticCollide(a, b, r) {
+function elasticCollide(a, b) {
   const dx = b.x - a.x, dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
   const nx = dx / len, ny = dy / len;
@@ -241,7 +274,7 @@ function elasticCollide(a, b, r) {
   a.vx -= imp * mb * nx; a.vy -= imp * mb * ny;
   b.vx += imp * ma * nx; b.vy += imp * ma * ny;
   // 分离重叠部分
-  const overlap = 20 - len;
+  const overlap = a.r + b.r - len;
   if (overlap > 0) {
     const total = ma + mb;
     a.x -= nx * overlap * (mb / total); a.y -= ny * overlap * (mb / total);
@@ -286,10 +319,18 @@ function fuse(a, b, sym, color) {
 // ---------- 渲染 ----------
 function render() {
   ctx.clearRect(0, 0, W, H);
+  // �形台面
+  ctx.beginPath();
+  ctx.arc(CX, CY, TABLE_R, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a2230';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#3a4a66';
+  ctx.stroke();
   // 台面中心圈
-  ctx.strokeStyle = '#2c3a52';
   ctx.beginPath();
   ctx.arc(CX, CY, 60, 0, Math.PI * 2);
+  ctx.strokeStyle = '#2c3a52';
   ctx.stroke();
 
   // 玩家与炮台
@@ -308,14 +349,16 @@ function render() {
         ctx.stroke();
       }
     }
-    // 玩家名/序号
+    // 玩家名/序号（画在圆边内侧）
     const a = playerAngle(i, n);
     ctx.fillStyle = mine ? '#ffd54f' : '#8aa0c0';
     ctx.font = '12px sans-serif';
-    ctx.fillText(mine ? '你' : '玩家' + (i + 1), CX + Math.cos(a) * (CX - 20) - 10, CY + Math.sin(a) * (CY - 20));
+    ctx.fillText(mine ? '你' : '玩家' + (i + 1),
+      CX + Math.cos(a) * (TABLE_R - 40) - 10, CY + Math.sin(a) * (TABLE_R - 40));
   }
 
   // 玩家边缘固定的小圈粒子：亚铁离子×2、亚铜离子×2、+1 Cl 离子×2
+  // 固定分布在玩家所在位置两侧的圆边附近
   const EDGE_DECO = [
     { sym: 'Fe²⁺', color: '#e0a96d' },
     { sym: 'Fe²⁺', color: '#e0a96d' },
@@ -326,12 +369,12 @@ function render() {
   ];
   for (let i = 0; i < n; i++) {
     const a = playerAngle(i, n);
-    const rx = CX - 40, ry = CY - 30;
     for (let d = 0; d < EDGE_DECO.length; d++) {
-      const ang = a + (d / EDGE_DECO.length) * Math.PI * 2;
-      // 固定在台面边缘（玩家所在位置的边沿上）
-      const x = CX + Math.cos(ang) * (rx + 18);
-      const y = CY + Math.sin(ang) * (ry + 18);
+      // 在玩家角度附近 ±0.3 弧度内排成一小圈
+      const spread = (d / (EDGE_DECO.length - 1) - 0.5) * 0.6;
+      const ang = a + spread;
+      const x = CX + Math.cos(ang) * (TABLE_R - 12);
+      const y = CY + Math.sin(ang) * (TABLE_R - 12);
       ctx.beginPath();
       ctx.arc(x, y, 7, 0, Math.PI * 2);
       ctx.fillStyle = EDGE_DECO[d].color;
@@ -339,9 +382,9 @@ function render() {
       ctx.strokeStyle = '#666';
       ctx.stroke();
       ctx.fillStyle = '#111';
-      ctx.font = 'bold 6px sans-serif';
+      ctx.font = 'bold 7px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(EDGE_DECO[d].sym, x, y - 9);
+      ctx.fillText(EDGE_DECO[d].sym, x, y - 10);
       ctx.textAlign = 'start';
     }
   }
@@ -350,13 +393,13 @@ function render() {
   for (const p of state.particles) {
     ctx.globalAlpha = p.alpha;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fillStyle = p.color;
     ctx.fill();
     ctx.fillStyle = '#111';
     ctx.font = 'bold 10px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(p.sym, p.x, p.y - 13);
+    ctx.fillText(p.sym, p.x, p.y - p.r - 3);
     ctx.textAlign = 'start';
     ctx.globalAlpha = 1;
   }
@@ -382,9 +425,10 @@ Net.connect('default', (msg) => {
     log(`房间人数: ${msg.count}`);
   } else if (msg.type === 'spawn' && msg.particle) {
     const d = msg.particle;
+    const m = massOf(d.P);
     state.particles.push({
       x: d.x, y: d.y, vx: d.vx, vy: d.vy,
-      P: d.P, q: d.q, m: massOf(d.P), sym: d.sym, color: d.color,
+      P: d.P, q: d.q, m, r: ballRadius(m), sym: d.sym, color: d.color,
       gas: false, alpha: 1, dead: false,
     });
   }

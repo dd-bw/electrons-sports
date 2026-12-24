@@ -74,17 +74,35 @@ body {
 
 #electronBox { display: flex; flex-direction: column; gap: 4px; }
 
-#electronInput {
-  width: 320px;
-  font-size: 18px;
-  padding: 8px 10px;
+#electronDisplay {
+  width: 560px;
+  min-height: 38px;
+  padding: 6px 10px;
   background: #0d1118;
   border: 1px solid #4a5a76;
   border-radius: 6px;
-  color: #7cc4ff;
   font-family: Consolas, monospace;
+  font-size: 18px;
+  color: #7cc4ff;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
 }
-#electronInput:focus { outline: 2px solid #7cc4ff; }
+#electronDisplay .orb {
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+/* 当前选中的轨道高亮框出 */
+#electronDisplay .orb.sel {
+  border-color: #ffd54f;
+  background: rgba(255, 213, 79, .15);
+  color: #ffd54f;
+}
+#electronDisplay .empty { color: #6b7f9e; font-size: 13px; }
 
 #orbitLabel { font-size: 13px; color: #9fb4d8; }
 .hint { font-size: 12px; color: #6b7f9e; }
