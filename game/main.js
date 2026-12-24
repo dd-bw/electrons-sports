@@ -1,5 +1,5 @@
 // 游戏主逻辑：台面、玩家炮台、电子式输入、粒子物理与反应
-const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig } = Chem;
+const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig, massOf } = Chem;
 
 // ---------- 基本状态 ----------
 const canvas = document.getElementById('table');
@@ -103,8 +103,8 @@ document.addEventListener('keydown', (e) => {
   if (['m', 'M', 'n', 'N', 'k', 'K'].includes(k)) {
     state.selected = 'right'; log('选中右炮台'); return;
   }
-  // 质子增减
-  if (k === '+') {
+  // 质子增减：物理键盘 "-" 减、"=" 加（不依赖上挡的 + / _）
+  if (k === '=' || k === '+') {
     state.protons = Math.min(state.protons + 1, 118);
     renderProtons(); return;
   }
@@ -148,7 +148,9 @@ document.addEventListener('keydown', (e) => {
 function createParticle() {
   const P = state.protons;
   if (P === 0) { log('质子数为 0，无法合成'); return; }
-  const E = totalElectrons(state.config);
+  // 未输入任何电子时按中性原子处理（E = P）
+  const hasElectrons = Object.keys(state.config).length > 0;
+  const E = hasElectrons ? totalElectrons(state.config) : P;
   if (E === null) { log('电子式不合法，跳过'); clearInputs(); return; }
   const charge = validateSpecies(P, E);
   if (charge === null) {
@@ -166,7 +168,7 @@ function createParticle() {
   const p = {
     x: pos.x, y: pos.y,
     vx: (dx / len) * speed, vy: (dy / len) * speed,
-    P, q: charge,
+    P, q: charge, m: massOf(P),
     sym: speciesSymbol(P, charge),
     color: speciesColor(P),
     gas: false, alpha: 1, dead: false,
@@ -199,11 +201,15 @@ function applyPhysics() {
       const r = Math.sqrt(r2);
       let f = (COULOMB * a.q * b.q) / r2;
       f = Math.max(-2.5, Math.min(2.5, f)); // 限幅
+      // 加速度 a = F / m（m 为相对原子质量）
       const fx = (dx / r) * f, fy = (dy / r) * f;
-      a.vx -= fx; a.vy -= fy;
-      b.vx += fx; b.vy += fy;
-      // 碰撞反应
-      if (r < 20) react(a, b);
+      a.vx -= fx / a.m; a.vy -= fy / a.m;
+      b.vx += fx / b.m; b.vy += fy / b.m;
+      // 球体碰撞：按质量弹性碰撞，并检查反应
+      if (r < 20) {
+        elasticCollide(a, b, r);
+        react(a, b);
+      }
     }
   }
   for (const p of ps) {
@@ -221,6 +227,26 @@ function applyPhysics() {
     if (p.y > H - 10) { p.y = H - 10; p.vy = -Math.abs(p.vy); }
   }
   state.particles = ps.filter((p) => !p.dead);
+}
+
+// 一维弹性碰撞（沿碰撞法线方向，按质量分配动量）
+function elasticCollide(a, b, r) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = dx / len, ny = dy / len;
+  const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny; // 相互接近速度
+  if (rel <= 0) return; // 正在分离
+  const ma = a.m, mb = b.m;
+  const imp = (2 * rel) / (ma + mb);
+  a.vx -= imp * mb * nx; a.vy -= imp * mb * ny;
+  b.vx += imp * ma * nx; b.vy += imp * ma * ny;
+  // 分离重叠部分
+  const overlap = 20 - len;
+  if (overlap > 0) {
+    const total = ma + mb;
+    a.x -= nx * overlap * (mb / total); a.y -= ny * overlap * (mb / total);
+    b.x += nx * overlap * (ma / total); b.y += ny * overlap * (ma / total);
+  }
 }
 
 function react(a, b) {
@@ -289,6 +315,37 @@ function render() {
     ctx.fillText(mine ? '你' : '玩家' + (i + 1), CX + Math.cos(a) * (CX - 20) - 10, CY + Math.sin(a) * (CY - 20));
   }
 
+  // 玩家边缘固定的小圈粒子：亚铁离子×2、亚铜离子×2、+1 Cl 离子×2
+  const EDGE_DECO = [
+    { sym: 'Fe²⁺', color: '#e0a96d' },
+    { sym: 'Fe²⁺', color: '#e0a96d' },
+    { sym: 'Cu⁺', color: '#d98a4e' },
+    { sym: 'Cu⁺', color: '#d98a4e' },
+    { sym: 'Cl⁺', color: '#b9f6ca' },
+    { sym: 'Cl⁺', color: '#b9f6ca' },
+  ];
+  for (let i = 0; i < n; i++) {
+    const a = playerAngle(i, n);
+    const rx = CX - 40, ry = CY - 30;
+    for (let d = 0; d < EDGE_DECO.length; d++) {
+      const ang = a + (d / EDGE_DECO.length) * Math.PI * 2;
+      // 固定在台面边缘（玩家所在位置的边沿上）
+      const x = CX + Math.cos(ang) * (rx + 18);
+      const y = CY + Math.sin(ang) * (ry + 18);
+      ctx.beginPath();
+      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.fillStyle = EDGE_DECO[d].color;
+      ctx.fill();
+      ctx.strokeStyle = '#666';
+      ctx.stroke();
+      ctx.fillStyle = '#111';
+      ctx.font = 'bold 6px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(EDGE_DECO[d].sym, x, y - 9);
+      ctx.textAlign = 'start';
+    }
+  }
+
   // 粒子
   for (const p of state.particles) {
     ctx.globalAlpha = p.alpha;
@@ -327,7 +384,7 @@ Net.connect('default', (msg) => {
     const d = msg.particle;
     state.particles.push({
       x: d.x, y: d.y, vx: d.vx, vy: d.vy,
-      P: d.P, q: d.q, sym: d.sym, color: d.color,
+      P: d.P, q: d.q, m: massOf(d.P), sym: d.sym, color: d.color,
       gas: false, alpha: 1, dead: false,
     });
   }
@@ -336,5 +393,5 @@ Net.connect('default', (msg) => {
 // ---------- 启动 ----------
 renderProtons();
 renderConfig();
-log('Z/X/A 选左炮台，M/N/K 选右炮台；+/- 调质子；Tab 切轨道；Enter 合成粒子');
+log('Z/X/A 选左炮台，M/N/K 选右炮台；- / = 调质子；Tab 或 ←→ 切轨道；Enter 合成粒子');
 loop();
