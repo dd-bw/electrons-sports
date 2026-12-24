@@ -109,16 +109,26 @@ function renderConfig() {
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
 }
 
-function commitOrbitValue(value) {
-  const orb = currentOrbit();
-  const v = validOrbitCount(orb, value);
-  if (v === null) {
-    delete state.config[orb]; // 不合法 → 变为空
-    log(`${orb} 电子数 ${value} 不合法（容量 ${orbitCapacity(orb)}），已清空`);
-  } else {
-    state.config[orb] = v;
-  }
+function setOrbitValue(orb, value) {
+  state.config[orb] = value;
   renderConfig();
+}
+
+// 数字输入规则：先往后叠加（如 1→10→106）；
+// 叠加不合法则取末位数字重新开始（如 106→6）；末位也不合法才归 0
+function inputDigit(d) {
+  const orb = currentOrbit();
+  const cur = state.config[orb] === undefined ? 0 : state.config[orb];
+  const appended = cur * 10 + d;
+  if (validOrbitCount(orb, appended) !== null) {
+    setOrbitValue(orb, appended);
+  } else if (validOrbitCount(orb, d) !== null) {
+    setOrbitValue(orb, d);
+    log(`${orb} 叠加 ${appended} 超容量，取末位 ${d}`);
+  } else {
+    setOrbitValue(orb, 0);
+    log(`${orb} ${appended} 与末位 ${d} 均超容量（容量 ${orbitCapacity(orb)}），归 0`);
+  }
 }
 
 // ---------- 键盘监听 ----------
@@ -152,12 +162,14 @@ document.addEventListener('keydown', (e) => {
     state.orbitIndex = (state.orbitIndex - 1 + ORBIT_ORDER.length) % ORBIT_ORDER.length;
     renderConfig(); return;
   }
-  // 数字：设置当前轨道电子数（累计成多位数）
+  // 数字：设置当前轨道电子数（叠加→取末位→归0）
   if (/^[0-9]$/.test(k)) {
-    const orb = currentOrbit();
-    const cur = state.config[orb];
-    const newVal = (typeof cur === 'number' ? cur : 0) * 10 + parseInt(k, 10);
-    commitOrbitValue(newVal);
+    inputDigit(parseInt(k, 10));
+    return;
+  }
+  // Esc：当前轨道电子数直接归 0
+  if (k === 'Escape') {
+    setOrbitValue(currentOrbit(), 0);
     return;
   }
   // Backspace：清空当前轨道
