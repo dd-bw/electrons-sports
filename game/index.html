@@ -11,9 +11,18 @@
   <!-- 右上角温度 -->
   <div id="temperature">🌡 25 ℃</div>
 
+  <!-- 环境切换 -->
+  <div id="envBar">
+    环境：
+    <button data-env="none" class="active">无</button>
+    <button data-env="water">水</button>
+    <button data-env="salt">易溶盐溶液</button>
+    <button data-env="acidbase">酸碱溶液</button>
+  </div>
+
   <!-- 台面 -->
   <div id="stage">
-    <canvas id="table" width="900" height="600"></canvas>
+    <canvas id="table" width="900" height="820"></canvas>
     <div id="players"></div>
   </div>
 

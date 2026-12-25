@@ -1,13 +1,44 @@
 // 游戏主逻辑：台面、玩家炮台、电子式输入、粒子物理与反应
-const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig, massOf, toSuperscript } = Chem;
+const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig, massOf, activityOf, toSuperscript } = Chem;
 
 // ---------- 基本状态 ----------
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
 const CX = W / 2, CY = H / 2;
-// 圆形盘面半径
-const TABLE_R = Math.min(W, H) / 2 - 10;
+// 圆形盘面半径（固定，画布下方留出拖拽发射区）
+const TABLE_R = 290;
+
+// 玩家下方的拖拽发射区（外框 + 内框）
+const DOCK = { x: CX - 190, y: H - 205, w: 380, h: 185 };
+const LAUNCH = { x: CX - 75, y: H - 200, w: 150, h: 46 };
+let dragging = null;
+
+// 拖拽：按住发射区内的粒子拖动，松开时若在内框中则发射到主圆
+canvas.addEventListener('mousedown', (e) => {
+  const x = e.offsetX, y = e.offsetY;
+  dragging = [...state.particles].reverse()
+    .find((p) => p.zone === 'dock' && Math.hypot(p.x - x, p.y - y) <= p.r + 6) || null;
+});
+canvas.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  dragging.x = Math.min(Math.max(e.offsetX, DOCK.x + dragging.r), DOCK.x + DOCK.w - dragging.r);
+  dragging.y = Math.min(Math.max(e.offsetY, DOCK.y + dragging.r), DOCK.y + DOCK.h - dragging.r);
+  dragging.vx = 0; dragging.vy = 0;
+});
+canvas.addEventListener('mouseup', () => {
+  if (!dragging) return;
+  const p = dragging; dragging = null;
+  const inLaunch = p.x > LAUNCH.x && p.x < LAUNCH.x + LAUNCH.w &&
+                   p.y > LAUNCH.y && p.y < LAUNCH.y + LAUNCH.h;
+  if (inLaunch) {
+    p.zone = 'table';
+    const dx = CX - p.x, dy = CY - p.y;
+    const len = Math.hypot(dx, dy) || 1;
+    p.vx = dx / len * 5; p.vy = dy / len * 5;
+    log(`已发射 ${p.sym} 到主圆`);
+  }
+});
 
 // 粒子球半径：按相对原子质量（体积近似随质量增大）变化，中等元素直径约 80px
 function ballRadius(m) {
@@ -17,6 +48,7 @@ function ballRadius(m) {
 const state = {
   protons: 0,
   orbitIndex: 0,                 // 当前轨道索引（ORBIT_ORDER）
+  maxOrbit: 0,                   // 曾到达过的最远轨道（用于显示范围）
   config: {},                    // { '1s': 2, ... }
   selected: 'left',              // 'left' | 'right'
   particles: [],                 // 台面上的粒子
@@ -86,7 +118,7 @@ function currentOrbit() {
 function renderConfig() {
   // 显示按层排序（3d 在 4s 前面），逐个轨道一个 span，当前轨道高亮。
   // 未选中且末尾连续 0 电子的轨道不显示；未选中的 0 电子轨道灰色半透明。
-  const upto = state.orbitIndex;
+  const upto = Math.max(state.maxOrbit, state.orbitIndex);
   const orbs = [];
   for (let i = 0; i <= upto; i++) orbs.push(ORBIT_ORDER[i]);
   orbs.sort((a, b) => {
@@ -95,11 +127,13 @@ function renderConfig() {
     return ka[0] - kb[0] || ka[1] - kb[1];
   });
   const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
-  // 从后往前隐藏：未选中且电子数为 0 的末尾轨道
-  const shown = orbs.filter((orb, i) => {
+  // 显示规则：0 电子且选中轨道在自己之前（后面轨道均无电子）→ 隐藏；
+  // 0 电子但在选中之前 → 灰色；其余正常
+  const selIdx = state.orbitIndex;
+  const shown = orbs.filter((orb) => {
     if (orb === currentOrbit()) return true;
     if (val(orb) !== 0) return true;
-    return orbs.slice(i + 1).some((o) => val(o) !== 0 || o === currentOrbit());
+    return ORBIT_ORDER.indexOf(orb) < selIdx;
   });
   electronDisplay.innerHTML = '';
   if (shown.length === 0) {
@@ -177,12 +211,14 @@ document.addEventListener('keydown', (e) => {
     const leaving = currentOrbit();
     state.config[leaving] = orbitCapacity(leaving);
     state.orbitIndex = (state.orbitIndex + 1) % ORBIT_ORDER.length;
+    state.maxOrbit = Math.max(state.maxOrbit, state.orbitIndex);
     renderConfig(); return;
   }
   // 右方向键：只切轨道，不补满
   if (k === 'ArrowRight') {
     e.preventDefault();
     state.orbitIndex = (state.orbitIndex + 1) % ORBIT_ORDER.length;
+    state.maxOrbit = Math.max(state.maxOrbit, state.orbitIndex);
     renderConfig(); return;
   }
   // 左方向键：切到上一轨道（循环）
@@ -201,6 +237,7 @@ document.addEventListener('keydown', (e) => {
     state.config = {};
     state.protons = 0;
     state.orbitIndex = 0;
+    state.maxOrbit = 0;
     renderProtons();
     renderConfig(); return;
   }
@@ -230,48 +267,183 @@ function createParticle() {
     clearInputs();
     return;
   }
-  const pos = turretPos(state.myIndex, state.roomCount, state.selected);
-  // 出生点向盘内收，避免一出生就出界消失
-  const cdx = pos.x - CX, cdy = pos.y - CY;
-  const cl = Math.hypot(cdx, cdy) || 1;
-  const maxD = TABLE_R - ballRadius(massOf(P)) - 6;
-  const sx = CX + cdx / cl * Math.min(cl, maxD);
-  const sy = CY + cdy / cl * Math.min(cl, maxD);
-  const cx = CX + (Math.random() - 0.5) * 40;
-  const cy = CY + (Math.random() - 0.5) * 40;
-  // 从炮台向台面中心方向发射
-  const dx = cx - sx, dy = cy - sy;
-  const len = Math.hypot(dx, dy) || 1;
-  const speed = 3;
+  // 生成的粒子落在玩家下方的拖拽发射区内
   const p = {
-    x: sx, y: sy,
-    vx: (dx / len) * speed, vy: (dy / len) * speed,
+    x: DOCK.x + 30 + Math.random() * (DOCK.w - 60),
+    y: LAUNCH.y + LAUNCH.h + 20 + Math.random() * (DOCK.h - LAUNCH.h - 50),
+    vx: (Math.random() - 0.5) * 1.5, vy: (Math.random() - 0.5) * 1.5,
     P, q: charge, m: massOf(P),
     sym: speciesSymbol(P, charge),
     color: speciesColor(P),
-    gas: false, alpha: 1, dead: false,
+    gas: false, alpha: 1, dead: false, zone: 'dock',
   };
   p.r = ballRadius(p.m);
   state.particles.push(p);
   Net.send({ type: 'spawn', particle: { x: p.x, y: p.y, vx: p.vx, vy: p.vy, P: p.P, q: p.q, sym: p.sym, color: p.color } });
   log(`合成了 ${p.sym}`);
   clearInputs();
+  ambientReact(p);
 }
 
 function clearInputs() {
   state.protons = 0;
   state.config = {};
   state.orbitIndex = 0; // 选中轨道回到 1s
+  state.maxOrbit = 0;
   renderProtons();
   renderConfig();
 }
+
+// ---------- 环境（无 / 水 / 易溶盐溶液 / 酸碱溶液） ----------
+let envMode = 'none';
+let ambient = { mode: 'none', name: '', ions: [] };
+
+// 各溶液的组成离子（P、q），多原子离子带自定义符号
+const AMBIENT_IONS = {
+  'NaCl': [{ P: 11, q: 1 }, { P: 17, q: -1 }],
+  'KNO₃': [{ P: 19, q: 1 }, { P: 7, q: -2, sym: 'NO₃⁻' }],
+  'BaCl₂': [{ P: 56, q: 2 }, { P: 17, q: -1 }],
+  'Na₂SO₄': [{ P: 11, q: 1 }, { P: 16, q: -2, sym: 'SO₄²⁻' }],
+  'HCl': [{ P: 1, q: 1 }, { P: 17, q: -1 }],
+  'NaOH': [{ P: 11, q: 1 }, { P: 8, q: -2, sym: 'OH⁻' }],
+};
+
+function ambientIonSym(ion) {
+  return ion.sym || speciesSymbol(ion.P, ion.q);
+}
+
+// 在圆盘内随机撒一些环境离子（用于背景显示）
+function scatterAmbient(ionDefs, perType) {
+  const ions = [];
+  ionDefs.forEach((def) => {
+    for (let i = 0; i < perType; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * (TABLE_R - 40);
+      ions.push({
+        sym: ambientIonSym(def),
+        color: speciesColor(def.P),
+        x: CX + Math.cos(a) * r,
+        y: CY + Math.sin(a) * r,
+        P: def.P, q: def.q,
+      });
+    }
+  });
+  return ions;
+}
+
+function setEnvironment(mode) {
+  envMode = mode;
+  ambient = { mode, name: '', ions: [] };
+  if (mode === 'water') {
+    ambient.name = 'H₂O';
+    ambient.ions = scatterAmbient([{ P: 1, q: 0, sym: 'H₂O' }], 10);
+  } else if (mode === 'salt' || mode === 'acidbase') {
+    const pool = mode === 'salt' ? ['NaCl', 'KNO₃', 'BaCl₂', 'Na₂SO₄'] : ['HCl', 'NaOH'];
+    ambient.name = pool[Math.floor(Math.random() * pool.length)];
+    ambient.ions = scatterAmbient(AMBIENT_IONS[ambient.name], 6);
+  }
+  // 进场清理：溶液中已存在的 H₂O / H⁺ / OH⁻ / 对应盐电离离子直接消失
+  const gone = new Set(['H₂O', 'H⁺', 'OH⁻']);
+  ambient.ions.forEach((ion) => gone.add(ion.sym));
+  state.particles = state.particles.filter((p) => !gone.has(p.sym));
+  document.querySelectorAll('#envBar button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.env === mode);
+  });
+  log('环境切换：' + (mode === 'none' ? '无' : (mode === 'water' ? '水' : ambient.name + ' 溶液')));
+}
+
+// 在粒子附近生成一个新粒子并返回
+function spawnParticleNear(p, opts) {
+  const ang = Math.random() * Math.PI * 2;
+  const np = {
+    x: p.x + Math.cos(ang) * (p.r + 14),
+    y: p.y + Math.sin(ang) * (p.r + 14),
+    vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2,
+    P: opts.P || 1, q: opts.q || 0, m: opts.m || 17,
+    r: ballRadius(opts.m || 17),
+    sym: opts.sym || speciesSymbol(opts.P || 1, opts.q || 0),
+    color: opts.color || '#dbe4ec',
+    gas: !!opts.gas, alpha: 1, dead: false, zone: 'table',
+  };
+  if (np.gas) { np.vx *= 0.3; np.vy = -1; }
+  state.particles.push(np);
+  return np;
+}
+
+// 环境即时反应：能与环境粒子反应的，在周围出现对应粒子并立刻反应
+function ambientReact(p) {
+  if (p.zone !== 'table' || p.fading) return;
+  const symOf = (d) => d.sym || speciesSymbol(d.P, d.q);
+  const ambientHas = (sym) => ambient.ions.some((i) => i.sym === sym);
+
+  if (envMode === 'water') {
+    // 活泼金属遇水：金属 → 阳离子，出现 OH⁻ 和 H₂
+    if (p.q === 0 && [3, 11, 19, 20].includes(p.P)) {
+      const old = p.sym;
+      p.q = 1; p.sym = speciesSymbol(p.P, 1); p.color = speciesColor(p.P);
+      spawnParticleNear(p, { sym: 'OH⁻', color: '#4fc3f7', q: -1, m: 17, P: 8 });
+      spawnParticleNear(p, { sym: 'H₂', color: '#dbe4ec', gas: true, m: 2, P: 1, q: 0 });
+      log(`水环境：${old} + H₂O → ${p.sym} + OH⁻ + H₂↑`);
+    }
+  } else if (envMode === 'salt') {
+    // 与溶液中的离子生成沉淀
+    const rules = [
+      { pP: 47, pq: 1, ion: 'Cl⁻', ppt: 'AgCl', color: '#eceff1' },
+      { pP: 82, pq: 2, ion: 'Cl⁻', ppt: 'PbCl₂', color: '#e0e0e0' },
+      { pP: 56, pq: 2, ion: 'SO₄²⁻', ppt: 'BaSO₄', color: '#f5f5f5' },
+      { pP: 20, pq: 2, ion: 'SO₄²⁻', ppt: 'CaSO₄', color: '#eeeeee' },
+    ];
+    for (const r of rules) {
+      if (isIon(p, r.pP, r.pq) && ambientHas(r.ion)) {
+        spawnParticleNear(p, { sym: r.ion, color: '#b0bec5', P: 17, q: -1, m: 35 });
+        p.sym = r.ppt; p.color = r.color; p.q = 0;
+        log(`沉淀：${r.ppt} 生成`);
+        return;
+      }
+    }
+  } else if (envMode === 'acidbase') {
+    const hasH = ambientHas('H⁺'), hasOH = ambientHas('OH⁻');
+    // 酸：活泼金属 + H⁺ → 盐离子 + H₂
+    if (hasH && p.q === 0 && activityOf(p.P) > 6) {
+      spawnParticleNear(p, { sym: 'H⁺', color: '#ef5350', q: 1, m: 1, P: 1 });
+      const old = p.sym;
+      p.q = 1; p.sym = speciesSymbol(p.P, 1); p.color = speciesColor(p.P);
+      spawnParticleNear(p, { sym: 'H₂', color: '#dbe4ec', gas: true, m: 2, P: 1, q: 0 });
+      log(`酸环境：${old} + H⁺ → ${p.sym} + H₂↑`);
+      return;
+    }
+    // 碳酸根遇酸 → H₂O + CO₂↑
+    if (hasH && p.sym === 'CO₃²⁻') {
+      spawnParticleNear(p, { sym: 'H₂O', color: '#dbe4ec', q: 0, m: 18, P: 1 });
+      const np = spawnParticleNear(p, { sym: 'CO₂', color: '#cfd8dc', gas: true, m: 44, P: 6, q: 0 });
+      p.sym = 'H₂O'; p.color = '#4fc3f7'; p.q = 0; p.gas = false;
+      log('酸环境：CO₃²⁻ + 2H⁺ → H₂O + CO₂↑');
+      void np;
+      return;
+    }
+  }
+}
+
+// 定期让场上所有粒子尝试与环境反应
+setInterval(() => {
+  state.particles.forEach(ambientReact);
+}, 1500);
+
+// 环境切换按钮
+document.querySelectorAll('#envBar button').forEach((b) => {
+  b.addEventListener('click', () => setEnvironment(b.dataset.env));
+});
 
 // ---------- 物理与反应 ----------
 const COULOMB = 900;    // 库仑力系数（调参用）
 const DIATOMIC = { 1: 'H₂', 7: 'N₂', 8: 'O₂', 9: 'F₂', 17: 'Cl₂' };
 
 function applyPhysics() {
-  const ps = state.particles;
+  const table = state.particles.filter((p) => p.zone !== 'dock');
+  const dock = state.particles.filter((p) => p.zone === 'dock');
+  const ps = table;
+
+  // 主圆内：库仑力、碰撞与反应
   for (let i = 0; i < ps.length; i++) {
     const a = ps[i];
     for (let j = i + 1; j < ps.length; j++) {
@@ -297,11 +469,12 @@ function applyPhysics() {
     const jitter = 0.04 * Math.min(2, 30 / p.m + 0.6);
     p.vx += (Math.random() - 0.5) * jitter;
     p.vy += (Math.random() - 0.5) * jitter;
-    // 所有粒子有轻微向中心的趋势（幅度与随机偏移相当）
+    // 离子（非气体）轻微向中心，气体向四周扩散（幅度都与随机偏移相当）
     if (!p.fading) {
       const rd = Math.hypot(p.x - CX, p.y - CY) || 1;
-      p.vx -= (p.x - CX) / rd * 0.04;
-      p.vy -= (p.y - CY) / rd * 0.04;
+      const dir = p.gas ? 0.04 : -0.04;
+      p.vx += (p.x - CX) / rd * dir;
+      p.vy += (p.y - CY) / rd * dir;
     }
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
@@ -319,7 +492,23 @@ function applyPhysics() {
       if (p.y - p.r > H || p.alpha <= 0) p.dead = true;
     }
   }
-  state.particles = ps.filter((p) => !p.dead);
+
+  // 拖拽发射区内：只轻微晃动并在框内弹跳
+  for (const p of dock) {
+    if (p === dragging) continue;
+    p.vx += (Math.random() - 0.5) * 0.04;
+    p.vy += (Math.random() - 0.5) * 0.04;
+    p.vx *= 0.9; p.vy *= 0.9;
+    p.x += p.vx; p.y += p.vy;
+    const lo = DOCK.x + p.r, hiX = DOCK.x + DOCK.w - p.r;
+    const loY = DOCK.y + p.r, hiY = DOCK.y + DOCK.h - p.r;
+    if (p.x < lo) { p.x = lo; p.vx = Math.abs(p.vx); }
+    if (p.x > hiX) { p.x = hiX; p.vx = -Math.abs(p.vx); }
+    if (p.y < loY) { p.y = loY; p.vy = Math.abs(p.vy); }
+    if (p.y > hiY) { p.y = hiY; p.vy = -Math.abs(p.vy); }
+  }
+
+  state.particles = state.particles.filter((p) => !p.dead);
 }
 
 // 一维弹性碰撞（沿碰撞法线方向，按质量分配动量）
@@ -355,6 +544,21 @@ function react(a, b) {
     makeGas(a, DIATOMIC[a.P]);
     b.dead = true;
     log(`发生了反应：生成气体 ${DIATOMIC[a.P]}`);
+    return;
+  }
+  // 氧化还原：活泼金属（还原性强）与阳离子（氧化性强）相遇，转移一个电子
+  if (a.q === 0 && b.q > 0 && activityOf(a.P) > activityOf(b.P) && activityOf(b.P) >= 0) {
+    const red = a.sym, ox = b.sym;
+    a.q += 1; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+    b.q -= 1; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+    log(`氧化还原：${red} 失电子 → ${a.sym}；${ox} 得电子 → ${b.sym}`);
+    return;
+  }
+  if (b.q === 0 && a.q > 0 && activityOf(b.P) > activityOf(a.P) && activityOf(a.P) >= 0) {
+    const red = b.sym, ox = a.sym;
+    b.q += 1; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+    a.q -= 1; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+    log(`氧化还原：${red} 失电子 → ${b.sym}；${ox} 得电子 → ${a.sym}`);
     return;
   }
   // H⁺ + O²⁻ → OH⁻（不直接生成 H₂O）
@@ -410,6 +614,23 @@ function fuse(a, b, sym, color, q = 0) {
 }
 
 // ---------- 渲染 ----------
+// 背景环境粒子（半透明，只写主要粒子）
+function drawAmbient() {
+  ctx.globalAlpha = 0.22;
+  ambient.ions.forEach((ion) => {
+    ctx.beginPath();
+    ctx.arc(ion.x, ion.y, 9, 0, Math.PI * 2);
+    ctx.fillStyle = ion.color;
+    ctx.fill();
+    ctx.fillStyle = '#9fb4d8';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ion.sym, ion.x, ion.y - 12);
+  });
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'start';
+}
+
 function render() {
   ctx.clearRect(0, 0, W, H);
   // 圆形台面
@@ -420,6 +641,18 @@ function render() {
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#3a4a66';
   ctx.stroke();
+  // 背景环境粒子
+  drawAmbient();
+  // 拖拽发射区（外框 + 内框，虚线）
+  ctx.setLineDash([8, 6]);
+  ctx.strokeStyle = '#7c90b8';
+  ctx.strokeRect(DOCK.x, DOCK.y, DOCK.w, DOCK.h);
+  ctx.strokeStyle = '#ffd54f';
+  ctx.strokeRect(LAUNCH.x, LAUNCH.y, LAUNCH.w, LAUNCH.h);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#6b7f9e';
+  ctx.font = '12px sans-serif';
+  ctx.fillText('把粒子拖进上面的虚线框发射到主圆', DOCK.x + 8, DOCK.y + DOCK.h - 8);
   // 台面中心圈
   ctx.beginPath();
   ctx.arc(CX, CY, 60, 0, Math.PI * 2);
@@ -450,34 +683,36 @@ function render() {
       CX + Math.cos(a) * (TABLE_R - 40) - 10, CY + Math.sin(a) * (TABLE_R - 40));
   }
 
-  // 玩家边缘固定的小圈粒子：亚铁离子×2、亚铜离子×2、+1 Cl 离子×2
-  // 固定分布在玩家所在位置两侧的圆边附近
+  // 玩家边缘固定的小圈离子：亚铁离子×2、亚铜离子×2、+1 Cl 离子×2
+  // 大小按相对质量比例（约为实际球的一半，避免遮住台边）
   const EDGE_DECO = [
-    { sym: 'Fe²⁺', color: '#e0a96d' },
-    { sym: 'Fe²⁺', color: '#e0a96d' },
-    { sym: 'Cu⁺', color: '#d98a4e' },
-    { sym: 'Cu⁺', color: '#d98a4e' },
-    { sym: 'Cl⁺', color: '#b9f6ca' },
-    { sym: 'Cl⁺', color: '#b9f6ca' },
+    { sym: 'Fe²⁺', color: '#97a0aa', m: 56 },
+    { sym: 'Fe²⁺', color: '#97a0aa', m: 56 },
+    { sym: 'Cu⁺', color: '#c67a44', m: 64 },
+    { sym: 'Cu⁺', color: '#c67a44', m: 64 },
+    { sym: 'Cl⁺', color: '#cadda0', m: 35 },
+    { sym: 'Cl⁺', color: '#cadda0', m: 35 },
   ];
   for (let i = 0; i < n; i++) {
     const a = playerAngle(i, n);
     for (let d = 0; d < EDGE_DECO.length; d++) {
-      // 在玩家角度附近 ±0.3 弧度内排成一小圈
-      const spread = (d / (EDGE_DECO.length - 1) - 0.5) * 0.6;
+      const deco = EDGE_DECO[d];
+      const r = ballRadius(deco.m) * 0.45;
+      // 固定在玩家所在位置附近的圆边上
+      const spread = (d / (EDGE_DECO.length - 1) - 0.5) * 0.9;
       const ang = a + spread;
-      const x = CX + Math.cos(ang) * (TABLE_R - 12);
-      const y = CY + Math.sin(ang) * (TABLE_R - 12);
+      const x = CX + Math.cos(ang) * (TABLE_R - r - 3);
+      const y = CY + Math.sin(ang) * (TABLE_R - r - 3);
       ctx.beginPath();
-      ctx.arc(x, y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = EDGE_DECO[d].color;
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = deco.color;
       ctx.fill();
       ctx.strokeStyle = '#666';
       ctx.stroke();
-      ctx.fillStyle = '#111';
-      ctx.font = 'bold 7px sans-serif';
+      ctx.fillStyle = textColorOn(deco.color);
+      ctx.font = 'bold ' + Math.max(8, Math.round(r * 0.85)) + 'px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(EDGE_DECO[d].sym, x, y - 10);
+      ctx.fillText(deco.sym, x, y + Math.max(3, Math.round(r * 0.3)));
       ctx.textAlign = 'start';
     }
   }
@@ -529,9 +764,11 @@ Net.connect('default', (msg) => {
     const d = msg.particle;
     const m = massOf(d.P);
     state.particles.push({
-      x: d.x, y: d.y, vx: d.vx, vy: d.vy,
+      x: DOCK.x + 30 + Math.random() * (DOCK.w - 60),
+      y: LAUNCH.y + LAUNCH.h + 20 + Math.random() * (DOCK.h - LAUNCH.h - 50),
+      vx: 0, vy: 0,
       P: d.P, q: d.q, m, r: ballRadius(m), sym: d.sym, color: d.color,
-      gas: false, alpha: 1, dead: false,
+      gas: false, alpha: 1, dead: false, zone: 'dock',
     });
   }
 });

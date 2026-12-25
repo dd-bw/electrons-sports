@@ -4,11 +4,19 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Chem = api;
 })(typeof self !== 'undefined' ? self : this, function () {
-  // 轨道顺序：从 1s 开始，最大到 4f（构造原理顺序）
+  // 轨道顺序：从 1s 开始，最大到 7p（构造原理顺序）
   const ORBIT_ORDER = [
     '1s', '2s', '2p', '3s', '3p', '4s', '3d',
     '4p', '5s', '4d', '5p', '6s', '4f',
+    '5d', '6p', '7s', '5f', '6d', '7p',
   ];
+
+  // 金属活动性（还原性强弱）：数值越大还原性越强，H 作分界线
+  const ACTIVITY = {
+    19: 15, 20: 14, 11: 13, 12: 12, 13: 11, 30: 10, 26: 9,
+    50: 8, 82: 7, 1: 6, 29: 5, 80: 4, 47: 3, 78: 2, 79: 1,
+  };
+  function activityOf(P) { return ACTIVITY[P] === undefined ? -1 : ACTIVITY[P]; }
 
   // 各类轨道容量
   const SUB_CAPACITY = { s: 2, p: 6, d: 10, f: 14 };
@@ -183,6 +191,6 @@
     orbitCapacity, validOrbitCount, totalElectrons,
     validateSpecies, speciesSymbol, speciesColor, allowedCharges,
     toSuperscript, formatConfig,
-    MASS, massOf,
+    MASS, massOf, ACTIVITY, activityOf,
   };
 });
