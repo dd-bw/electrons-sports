@@ -10,8 +10,8 @@ const CX = 350, CY = 400; // 主圆在左，右侧放准备区，一屏装下
 const TABLE_R = 290;
 
 // 玩家右侧的准备区（外框 + 内框）
-const DOCK = { x: 660, y: 380, w: 570, h: 400 };
-const LAUNCH = { x: 675, y: 395, w: 300, h: 60 };
+const DOCK = { x: 660, y: 190, w: 570, h: 390 };
+const LAUNCH = { x: 675, y: 205, w: 300, h: 60 };
 let dragging = null;
 
 // 把准备区所有粒子快速发射到发射口附近，等距排开不重叠
@@ -443,10 +443,10 @@ function setEnvironment(mode) {
     ambient.name = pool[Math.floor(Math.random() * pool.length)];
     ambient.ions = tileAmbient(AMBIENT_IONS[ambient.name]);
   }
-  // 进场清理：溶液中已存在的 H₂O / H⁺ / OH⁻ / 对应盐电离离子直接消失
+  // 进场清理：溶液中已存在的 H₂O / H⁺ / OH⁻ / 对应盐电离离子直接消失（准备区保留）
   const gone = new Set(['H₂O', 'H⁺', 'OH⁻']);
   ambient.ions.forEach((ion) => gone.add(ion.sym));
-  state.particles = state.particles.filter((p) => !gone.has(p.sym));
+  state.particles = state.particles.filter((p) => p.zone === 'dock' || !gone.has(p.sym));
   document.querySelectorAll('#envBar button').forEach((b) => {
     b.classList.toggle('active', b.dataset.env === mode);
   });
@@ -498,7 +498,7 @@ function ambientReact(p) {
       if (isIon(p, r.pP, r.pq) && ambientHas(r.ion)) {
         spawnParticleNear(p, { sym: r.ion, color: '#b0bec5', P: 17, q: -1, m: 35 });
         p.sym = r.ppt; p.color = r.color; p.q = 0;
-        log(`沉淀：${r.ppt} 生成`);
+        log(`反应：${speciesSymbol(r.pP, r.pq)} + ${r.ion} → ${r.ppt}↓`);
         return;
       }
     }
@@ -616,11 +616,7 @@ function applyPhysics() {
     p.vy += (Math.random() - 0.5) * 0.04 * thermal;
     p.vx *= 0.9; p.vy *= 0.9;
     p.x += p.vx; p.y += p.vy;
-    // 沸腾：≥100 ℃ 水逐渐蒸发消散
-    if (dockTemp >= 100 && p.sym === 'H₂O') {
-      p.alpha -= 0.02;
-      if (p.alpha <= 0) p.dead = true;
-    }
+    // 准备区内无物质损失：任何物质都保留（含 H₂O），不自然消亡
     // 分解：≥1500 ℃ Na₂CO₃ 分解为 Na₂O + CO₂
     if (dockTemp >= 1500 && p.sym === 'Na₂CO₃') {
       p.sym = 'Na₂O'; p.color = '#cfd8dc';
@@ -688,7 +684,7 @@ function react(a, b) {
   if (a.q === 0 && b.q === 0 && a.P === b.P && DIATOMIC[a.P]) {
     makeGas(a, DIATOMIC[a.P]);
     b.dead = true;
-    log(`发生了反应：生成气体 ${DIATOMIC[a.P]}`);
+    log(`反应：2${a.sym} → ${DIATOMIC[a.P]}↑`);
     return;
   }
   // Ni + Co → 虚构元素 NiCo（球面显示图片）
