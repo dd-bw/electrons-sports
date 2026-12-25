@@ -16,7 +16,7 @@ let dragging = null;
 
 // 发射区加热：6 挡温度按钮，影响晃动幅度并触发条件反应
 let dockTemp = 25;
-const HEAT_LEVELS = [100, 800, 1500, 3000, 6000, 10000];
+const HEAT_LEVELS = [25, 800, 1500, 3000, 6000, 10000];
 document.querySelectorAll('#heatGrid button').forEach((b) => {
   b.addEventListener('click', () => {
     dockTemp = parseInt(b.dataset.temp, 10);
@@ -557,11 +557,7 @@ function applyPhysics() {
       });
       log('高温分解：Na₂CO₃ → Na₂O + CO₂↑');
     }
-    // 发射区内的气体缓慢消散
-    if (p.gas) {
-      p.alpha -= 0.01;
-      if (p.alpha <= 0) p.dead = true;
-    }
+    // 准备区内无物质损失：粒子不会自然消亡
     const lo = DOCK.x + p.r, hiX = DOCK.x + DOCK.w - p.r;
     const loY = DOCK.y + p.r, hiY = DOCK.y + DOCK.h - p.r;
     if (p.x < lo) { p.x = lo; p.vx = Math.abs(p.vx); }
