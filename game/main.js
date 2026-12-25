@@ -12,7 +12,30 @@ const TABLE_R = 290;
 // 玩家下方的拖拽发射区（外框 + 内框）
 const DOCK = { x: CX - 190, y: H - 205, w: 380, h: 185 };
 const LAUNCH = { x: CX - 75, y: H - 200, w: 150, h: 46 };
+// 发射口：圆的靠下部分、不贴边，粒子发射后出现的位置
+const PORT = { x: CX, y: CY + 170 };
 let dragging = null;
+
+// 把准备区所有粒子快速发射到发射口附近，等距排开不重叠
+function launchAllDock() {
+  const dockList = state.particles.filter((p) => p.zone === 'dock' && !p.dead);
+  if (dockList.length === 0) return;
+  dockList.forEach((p, i) => {
+    p.zone = 'table';
+    p.fading = false; p.alpha = 1; p.gas = false;
+    // 沿发射口水平方向等距排开，间距按各球半径累加，保证不重叠
+    const spacing = dockList.reduce((s, q) => s + q.r * 2 + 6, 0) / dockList.length;
+    const off = (i - (dockList.length - 1) / 2) * spacing;
+    const ang = -Math.PI / 2 + off / (TABLE_R - 40);
+    const d = TABLE_R - p.r - 6;
+    p.x = CX + Math.sin(ang) * d;
+    p.y = CY + Math.cos(ang) * d;
+    const vx = CX - p.x, vy = CY - p.y;
+    const l = Math.hypot(vx, vy) || 1;
+    p.vx = vx / l * 5; p.vy = vy / l * 5;
+  });
+  log(`发射了 ${dockList.length} 个粒子`);
+}
 
 // 发射区加热：6 挡温度按钮，影响晃动幅度并触发条件反应
 let dockTemp = 25;
@@ -22,6 +45,7 @@ document.querySelectorAll('#heatGrid button').forEach((b) => {
     dockTemp = parseInt(b.dataset.temp, 10);
     document.querySelectorAll('#heatGrid button').forEach((x) =>
       x.classList.toggle('active', x === b));
+    launchAllDock();
     log(`发射区温度：${dockTemp} ℃`);
   });
 });
@@ -41,17 +65,15 @@ canvas.addEventListener('mousemove', (e) => {
 canvas.addEventListener('mouseup', () => {
   if (!dragging) return;
   const p = dragging; dragging = null;
-  const inLaunch = p.x > LAUNCH.x && p.x < LAUNCH.x + LAUNCH.w &&
-                   p.y > LAUNCH.y && p.y < LAUNCH.y + LAUNCH.h;
-  if (inLaunch) {
+  // 只要粒子与内框有一点点重叠并松手，就算发射
+  const overlap = p.x + p.r > LAUNCH.x && p.x - p.r < LAUNCH.x + LAUNCH.w &&
+                  p.y + p.r > LAUNCH.y && p.y - p.r < LAUNCH.y + LAUNCH.h;
+  if (overlap) {
     p.zone = 'table';
     p.fading = false; p.alpha = 1; p.gas = false;
-    // 重新定位到圆边内侧，避免一进主圆就触发出界淡出
-    const dx = p.x - CX, dy = p.y - CY;
-    const len = Math.hypot(dx, dy) || 1;
-    const d = TABLE_R - p.r - 6;
-    p.x = CX + dx / len * d;
-    p.y = CY + dy / len * d;
+    // 出现在发射口（圆的靠下部分、不贴边）
+    p.x = PORT.x + (Math.random() - 0.5) * 20;
+    p.y = PORT.y + (Math.random() - 0.5) * 20;
     const vx = CX - p.x, vy = CY - p.y;
     const l2 = Math.hypot(vx, vy) || 1;
     p.vx = vx / l2 * 5; p.vy = vy / l2 * 5;
@@ -517,6 +539,12 @@ function applyPhysics() {
       p.vx += (p.x - CX) / rd * dir;
       p.vy += (p.y - CY) / rd * dir;
     }
+    // 发射口附近的粒子有远离的趋势，避免堆叠
+    const pd = Math.hypot(p.x - PORT.x, p.y - PORT.y);
+    if (pd > 1 && pd < 140) {
+      p.vx += (p.x - PORT.x) / pd * 0.05;
+      p.vy += (p.y - PORT.y) / pd * 0.05;
+    }
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
     if (p.gas) {
@@ -627,6 +655,28 @@ function react(a, b) {
     a.q -= 1; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
     log(`氧化还原：${red} 失电子 → ${b.sym}；${ox} 得电子 → ${a.sym}`);
     return;
+  }
+  // 燃烧：碳 + 氧气 → 二氧化碳（气体）
+  if ((a.P === 6 && a.q === 0 && b.gas && b.sym === 'O₂') ||
+      (b.P === 6 && b.q === 0 && a.gas && a.sym === 'O₂')) {
+    const fuel = a.P === 6 ? a : b;
+    const ox = a.P === 6 ? b : a;
+    makeGas(fuel, 'CO₂');
+    ox.dead = true;
+    log('反应：C + O₂ → CO₂↑');
+    return;
+  }
+  // NiCo（虚构元素）氧化性极强：能氧化金属与阴离子
+  if (a.sym === 'NiCo' || b.sym === 'NiCo') {
+    const nico = a.sym === 'NiCo' ? a : b;
+    const other = nico === a ? b : a;
+    const canOxidize = (other.q === 0 && other.P !== 28 && other.P !== 27 && activityOf(other.P) >= 0) || other.q < 0;
+    if (canOxidize) {
+      other.q += 1; other.sym = speciesSymbol(other.P, other.q); other.color = speciesColor(other.P);
+      nico.q -= 1; nico.sym = 'NiCo⁻';
+      log(`氧化还原：${other.sym} 被氧化，NiCo → NiCo⁻`);
+      return;
+    }
   }
   // H⁺ + O²⁻ → OH⁻（不直接生成 H₂O）
   if ((isIon(a, 1, 1) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 1, 1))) {

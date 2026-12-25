@@ -34,13 +34,13 @@ body {
 #players { position: absolute; inset: 0; pointer-events: none; }
 
 #players { position: absolute; inset: 0; pointer-events: none; }
-/* 发射区旁的加热按钮组（2×3，图标渐剧） */
+/* 发射区旁的加热按钮组（同侧竖排，按钮下沿与准备区下沿对齐） */
 #heatGrid {
   position: absolute;
   left: 650px;
-  top: 615px;
+  bottom: 20px;
   display: grid;
-  grid-template-columns: repeat(2, auto);
+  grid-template-columns: auto;
   gap: 6px;
 }
 #heatGrid button {
