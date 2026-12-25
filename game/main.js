@@ -5,7 +5,7 @@ const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpe
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const CX = W / 2, CY = H / 2;
+const CX = W / 2, CY = 300; // 圆心固定在上部，下方留出拖拽发射区
 // 圆形盘面半径（固定，画布下方留出拖拽发射区）
 const TABLE_R = 290;
 
@@ -127,13 +127,17 @@ function renderConfig() {
     return ka[0] - kb[0] || ka[1] - kb[1];
   });
   const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
-  // 显示规则：0 电子且选中轨道在自己之前（后面轨道均无电子）→ 隐藏；
-  // 0 电子但在选中之前 → 灰色；其余正常
+  // 显示到 max(选中轨道, 最后一个有电子的轨道) 为止，之后的隐藏；
+  // 0 电子且非选中的轨道灰色，选中轨道高亮
   const selIdx = state.orbitIndex;
+  let lastNonZero = selIdx;
+  orbs.forEach((orb) => {
+    if (val(orb) !== 0) lastNonZero = Math.max(lastNonZero, ORBIT_ORDER.indexOf(orb));
+  });
   const shown = orbs.filter((orb) => {
     if (orb === currentOrbit()) return true;
     if (val(orb) !== 0) return true;
-    return ORBIT_ORDER.indexOf(orb) < selIdx;
+    return ORBIT_ORDER.indexOf(orb) <= Math.max(selIdx, lastNonZero);
   });
   electronDisplay.innerHTML = '';
   if (shown.length === 0) {
@@ -443,11 +447,12 @@ function applyPhysics() {
   const dock = state.particles.filter((p) => p.zone === 'dock');
   const ps = table;
 
-  // 主圆内：库仑力、碰撞与反应
-  for (let i = 0; i < ps.length; i++) {
-    const a = ps[i];
-    for (let j = i + 1; j < ps.length; j++) {
-      const b = ps[j];
+  // 库仑力、碰撞与反应：主圆内与发射区内各自进行（跨区不互相作用）
+  for (let i = 0; i < state.particles.length; i++) {
+    const a = state.particles[i];
+    for (let j = i + 1; j < state.particles.length; j++) {
+      const b = state.particles[j];
+      if (a.zone !== b.zone) continue; // 主圆与发射区互不作用
       const dx = b.x - a.x, dy = b.y - a.y;
       const r2 = dx * dx + dy * dy + 100; // 软化
       const r = Math.sqrt(r2);
@@ -579,13 +584,16 @@ function react(a, b) {
     log('反应：Na⁺ + Cl⁻ → NaCl');
     return;
   }
-  // C⁴⁺ + 3O²⁻ → CO₃²⁻（碰撞一对 O²⁻，再找附近一个 O²⁻）
+  // C⁴⁺ + 3O²⁻ → CO₃²⁻（碰撞一对 O²⁻，还需附近再找齐 2 个 O²⁻）
   if ((isIon(a, 6, 4) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 6, 4))) {
-    const extra = findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 8, -2),
-      (a.x + b.x) / 2, (a.y + b.y) / 2);
-    if (extra) {
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const extras = state.particles.filter((p) =>
+      p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
+      Math.hypot(p.x - mx, p.y - my) < 130);
+    if (extras.length >= 2) {
       fuse(a, b, 'CO₃²⁻', '#c8d8e8', -2);
-      extra.dead = true;
+      extras[0].dead = true;
+      extras[1].dead = true;
       log('反应：C⁴⁺ + 3O²⁻ → CO₃²⁻');
     }
     return;
@@ -650,9 +658,6 @@ function render() {
   ctx.strokeStyle = '#ffd54f';
   ctx.strokeRect(LAUNCH.x, LAUNCH.y, LAUNCH.w, LAUNCH.h);
   ctx.setLineDash([]);
-  ctx.fillStyle = '#6b7f9e';
-  ctx.font = '12px sans-serif';
-  ctx.fillText('把粒子拖进上面的虚线框发射到主圆', DOCK.x + 8, DOCK.y + DOCK.h - 8);
   // 台面中心圈
   ctx.beginPath();
   ctx.arc(CX, CY, 60, 0, Math.PI * 2);
