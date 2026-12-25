@@ -5,15 +5,13 @@ const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpe
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const CX = W / 2, CY = 300; // 圆心固定在上部，下方留出拖拽发射区
-// 圆形盘面半径（固定，画布下方留出拖拽发射区）
+const CX = 350, CY = 400; // 主圆在左，右侧放准备区，一屏装下
+// 圆形盘面半径
 const TABLE_R = 290;
 
-// 玩家下方的拖拽发射区（外框 + 内框）
-const DOCK = { x: CX - 190, y: H - 205, w: 380, h: 185 };
-const LAUNCH = { x: CX - 75, y: H - 200, w: 150, h: 46 };
-// 发射口：圆的靠下部分、不贴边，粒子发射后出现的位置
-const PORT = { x: CX, y: CY + 170 };
+// 玩家右侧的准备区（外框 + 内框）
+const DOCK = { x: 660, y: 380, w: 570, h: 400 };
+const LAUNCH = { x: 675, y: 395, w: 300, h: 60 };
 let dragging = null;
 
 // 把准备区所有粒子快速发射到发射口附近，等距排开不重叠
@@ -69,17 +67,36 @@ canvas.addEventListener('mouseup', () => {
   const overlap = p.x + p.r > LAUNCH.x && p.x - p.r < LAUNCH.x + LAUNCH.w &&
                   p.y + p.r > LAUNCH.y && p.y - p.r < LAUNCH.y + LAUNCH.h;
   if (overlap) {
-    p.zone = 'table';
-    p.fading = false; p.alpha = 1; p.gas = false;
-    // 出现在发射口（圆的靠下部分、不贴边）
-    p.x = PORT.x + (Math.random() - 0.5) * 20;
-    p.y = PORT.y + (Math.random() - 0.5) * 20;
-    const vx = CX - p.x, vy = CY - p.y;
-    const l2 = Math.hypot(vx, vy) || 1;
-    p.vx = vx / l2 * 5; p.vy = vy / l2 * 5;
-    log(`已发射 ${p.sym} 到主圆`);
+    enqueueLaunch(p);
+    log(`${p.sym} 已进入发射队列`);
   }
 });
+
+// 发射队列：从选中炮台前侧的固定点射出，被堆满则等待有空位
+const launchQueue = [];
+function enqueueLaunch(p) {
+  p.zone = 'queue';
+  p.fading = false; p.alpha = 1; p.gas = false;
+  p.x = -1000; p.y = -1000; p.vx = 0; p.vy = 0;
+  launchQueue.push(p);
+}
+
+function launchFromQueue() {
+  while (launchQueue.length) {
+    const p = launchQueue[0];
+    const fp = turretFrontPoint();
+    const occupied = state.particles.some((q) =>
+      q.zone === 'table' && q !== p && Math.hypot(q.x - fp.x, q.y - fp.y) < q.r + p.r + 2);
+    if (occupied) return; // 堆满则等待有空位
+    p.zone = 'table';
+    p.x = fp.x; p.y = fp.y;
+    const vx = CX - fp.x, vy = CY - fp.y;
+    const l = Math.hypot(vx, vy) || 1;
+    p.vx = vx / l * 5; p.vy = vy / l * 5;
+    launchQueue.shift();
+    log(`已发射 ${p.sym} 到主圆`);
+  }
+}
 
 // 粒子球半径：按相对原子质量（体积近似随质量增大）变化，中等元素直径约 80px
 function ballRadius(m) {
@@ -117,6 +134,14 @@ function turretPos(i, n, side) {
     x: CX + Math.cos(a + off) * TABLE_R,
     y: CY + Math.sin(a + off) * TABLE_R,
   };
+}
+
+// 选中炮台前侧的固定发射点（朝圆心方向内收）
+function turretFrontPoint() {
+  const pos = turretPos(state.myIndex, state.roomCount, state.selected);
+  const dx = CX - pos.x, dy = CY - pos.y;
+  const l = Math.hypot(dx, dy) || 1;
+  return { x: pos.x + dx / l * 20, y: pos.y + dy / l * 20 };
 }
 
 function updateRoster(count, myIndex) {
@@ -246,12 +271,17 @@ document.addEventListener('keydown', (e) => {
     state.selected = 'right'; log('选中右炮台'); return;
   }
   // 质子增减：物理键盘 "=" 或 "+" 加；"-"、"_"、"—" 减
+  // shift 或 ctrl 按住一次 ±5，ctrl+shift 一次 ±10
   if (k === '=' || k === '+') {
-    state.protons = Math.min(state.protons + 1, 118);
+    e.preventDefault();
+    const stepUp = (e.shiftKey && e.ctrlKey) ? 10 : (e.shiftKey || e.ctrlKey) ? 5 : 1;
+    state.protons = Math.min(state.protons + stepUp, 118);
     renderProtons(); return;
   }
   if (k === '-' || k === '_' || k === '—') {
-    state.protons = Math.max(state.protons - 1, 0);
+    e.preventDefault();
+    const stepDown = (e.shiftKey && e.ctrlKey) ? 10 : (e.shiftKey || e.ctrlKey) ? 5 : 1;
+    state.protons = Math.max(state.protons - stepDown, 0);
     renderProtons(); return;
   }
   // Tab：切到下一轨道（循环），离开时按轨道容量把电子补满
@@ -474,6 +504,11 @@ function ambientReact(p) {
     }
   } else if (envMode === 'acidbase') {
     const hasH = ambientHas('H⁺'), hasOH = ambientHas('OH⁻');
+    // 碱：H⁺ 与溶液中的 OH⁻ 立即中和
+    if (hasOH && p.P === 1 && p.q === 1) {
+      spawnParticleNear(p, { sym: 'OH⁻', color: '#4fc3f7', q: -1, m: 17, P: 8 });
+      return; // 靠近后由通用规则生成 H₂O
+    }
     // 酸：活泼金属 + H⁺ → 盐离子 + H₂
     if (hasH && p.q === 0 && activityOf(p.P) > 6) {
       spawnParticleNear(p, { sym: 'H⁺', color: '#ef5350', q: 1, m: 1, P: 1 });
@@ -510,7 +545,8 @@ const COULOMB = 900;    // 库仑力系数（调参用）
 const DIATOMIC = { 1: 'H₂', 7: 'N₂', 8: 'O₂', 9: 'F₂', 17: 'Cl₂' };
 
 function applyPhysics() {
-  const table = state.particles.filter((p) => p.zone !== 'dock');
+  launchFromQueue(); // 发射队列逐个出
+  const table = state.particles.filter((p) => p.zone === 'table');
   const dock = state.particles.filter((p) => p.zone === 'dock');
   const ps = table;
 
@@ -548,11 +584,12 @@ function applyPhysics() {
       p.vx += (p.x - CX) / rd * dir;
       p.vy += (p.y - CY) / rd * dir;
     }
-    // 发射口附近的粒子有远离的趋势，避免堆叠
-    const pd = Math.hypot(p.x - PORT.x, p.y - PORT.y);
+    // 发射口（选中炮台前侧）附近的粒子有远离的趋势，避免堆叠
+    const fp = turretFrontPoint();
+    const pd = Math.hypot(p.x - fp.x, p.y - fp.y);
     if (pd > 1 && pd < 140) {
-      p.vx += (p.x - PORT.x) / pd * 0.05;
-      p.vy += (p.y - PORT.y) / pd * 0.05;
+      p.vx += (p.x - fp.x) / pd * 0.05;
+      p.vy += (p.y - fp.y) / pd * 0.05;
     }
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
@@ -601,11 +638,18 @@ function applyPhysics() {
     if (p.x > hiX) { p.x = hiX; p.vx = -Math.abs(p.vx); }
     if (p.y < loY) { p.y = loY; p.vy = Math.abs(p.vy); }
     if (p.y > hiY) { p.y = hiY; p.vy = -Math.abs(p.vy); }
-    // 不能跨越黄色内框：从下方碰到就反弹回去
-    const overlapX = p.x + p.r > LAUNCH.x && p.x - p.r < LAUNCH.x + LAUNCH.w;
-    if (overlapX && p.y - p.r < LAUNCH.y + LAUNCH.h && p.y > LAUNCH.y) {
-      p.y = LAUNCH.y + LAUNCH.h + p.r;
-      p.vy = Math.abs(p.vy);
+    // 不能跨越黄色内框：按圆心到框的最近点推开，任何一侧都不会瞬移
+    const nx = Math.max(LAUNCH.x, Math.min(p.x, LAUNCH.x + LAUNCH.w));
+    const ny = Math.max(LAUNCH.y, Math.min(p.y, LAUNCH.y + LAUNCH.h));
+    let ddx = p.x - nx, ddy = p.y - ny;
+    let dd = Math.hypot(ddx, ddy);
+    if (dd < p.r) {
+      if (dd === 0) { ddx = 0; ddy = 1; dd = 1; } // 圆心在框内：向下推出
+      const push = p.r - dd;
+      p.x += ddx / dd * push;
+      p.y += ddy / dd * push;
+      const vn = p.vx * (ddx / dd) + p.vy * (ddy / dd);
+      if (vn < 0) { p.vx -= 2 * vn * (ddx / dd); p.vy -= 2 * vn * (ddy / dd); }
     }
   }
 
