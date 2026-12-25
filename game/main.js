@@ -9,30 +9,17 @@ const CX = 350, CY = 400; // 主圆在左，右侧放准备区，一屏装下
 // 圆形盘面半径
 const TABLE_R = 290;
 
-// 玩家右侧的准备区（外框 + 内框）
-const DOCK = { x: 660, y: 190, w: 570, h: 390 };
+// 玩家右侧的准备区（外框 + 内框），下方给电子式显示留位不重叠
+const DOCK = { x: 660, y: 190, w: 570, h: 330 };
 const LAUNCH = { x: 675, y: 205, w: 300, h: 60 };
 let dragging = null;
 
-// 把准备区所有粒子快速发射到发射口附近，等距排开不重叠
+// 全部发射：准备区粒子逐个入队，从炮台前侧固定点按有空位先后射出
 function launchAllDock() {
   const dockList = state.particles.filter((p) => p.zone === 'dock' && !p.dead);
   if (dockList.length === 0) return;
-  dockList.forEach((p, i) => {
-    p.zone = 'table';
-    p.fading = false; p.alpha = 1; p.gas = false;
-    // 沿发射口水平方向等距排开，间距按各球半径累加，保证不重叠
-    const spacing = dockList.reduce((s, q) => s + q.r * 2 + 6, 0) / dockList.length;
-    const off = (i - (dockList.length - 1) / 2) * spacing;
-    const ang = -Math.PI / 2 + off / (TABLE_R - 40);
-    const d = TABLE_R - p.r - 6;
-    p.x = CX + Math.sin(ang) * d;
-    p.y = CY + Math.cos(ang) * d;
-    const vx = CX - p.x, vy = CY - p.y;
-    const l = Math.hypot(vx, vy) || 1;
-    p.vx = vx / l * 5; p.vy = vy / l * 5;
-  });
-  log(`发射了 ${dockList.length} 个粒子`);
+  dockList.forEach(enqueueLaunch);
+  log(`已加入发射队列：${dockList.length} 个`);
 }
 
 // 发射区加热：6 挡温度按钮，影响晃动幅度并触发条件反应
@@ -84,7 +71,7 @@ function enqueueLaunch(p) {
 function launchFromQueue() {
   while (launchQueue.length) {
     const p = launchQueue[0];
-    const fp = turretFrontPoint();
+    const fp = turretFrontPoint(p.r);
     const occupied = state.particles.some((q) =>
       q.zone === 'table' && q !== p && Math.hypot(q.x - fp.x, q.y - fp.y) < q.r + p.r + 2);
     if (occupied) return; // 堆满则等待有空位
@@ -136,12 +123,13 @@ function turretPos(i, n, side) {
   };
 }
 
-// 选中炮台前侧的固定发射点（朝圆心方向内收）
-function turretFrontPoint() {
+// 选中炮台前侧的固定发射点（按球大小内收，防止球一出现就出界消失）
+function turretFrontPoint(r) {
   const pos = turretPos(state.myIndex, state.roomCount, state.selected);
   const dx = CX - pos.x, dy = CY - pos.y;
   const l = Math.hypot(dx, dy) || 1;
-  return { x: pos.x + dx / l * 20, y: pos.y + dy / l * 20 };
+  const d = TABLE_R - (r || 20) - 4;
+  return { x: pos.x + dx / l * d, y: pos.y + dy / l * d };
 }
 
 function updateRoster(count, myIndex) {
@@ -263,11 +251,11 @@ function inputDigit(d) {
 // ---------- 键盘监听 ----------
 document.addEventListener('keydown', (e) => {
   const k = e.key;
-  // 选炮台：Z/X/A 左，M/N/K 右
-  if (['z', 'Z', 'x', 'X', 'a', 'A'].includes(k)) {
+  // 选炮台：左 qazwsxedcrfvtg，右 yhbujnikmo,p
+  if ('qazwsxedcrfvtg'.includes(k)) {
     state.selected = 'left'; log('选中左炮台'); return;
   }
-  if (['m', 'M', 'n', 'N', 'k', 'K'].includes(k)) {
+  if ('yhbujnikmo,p'.includes(k)) {
     state.selected = 'right'; log('选中右炮台'); return;
   }
   // 质子增减：物理键盘 "=" 或 "+" 加；"-"、"_"、"—" 减
