@@ -106,7 +106,7 @@ const TEMPERATURE = 25; // 默认 25 ℃
 
 // ---------- 玩家与炮台 ----------
 function playerAngle(i, n) {
-  return -Math.PI / 2 + (i / n) * Math.PI * 2; // 从底部开始围成一圈
+  return Math.PI / 2 + (i / n) * Math.PI * 2; // 玩家 0 在正下方，围成一圈
 }
 
 function turretPos(i, n, side) {
@@ -299,6 +299,11 @@ document.addEventListener('keydown', (e) => {
   // Enter：合成粒子
   if (k === 'Enter') {
     createParticle();
+    return;
+  }
+  // L：全部发射
+  if (k === 'l' || k === 'L') {
+    launchAllDock();
     return;
   }
 });
@@ -596,6 +601,12 @@ function applyPhysics() {
     if (p.x > hiX) { p.x = hiX; p.vx = -Math.abs(p.vx); }
     if (p.y < loY) { p.y = loY; p.vy = Math.abs(p.vy); }
     if (p.y > hiY) { p.y = hiY; p.vy = -Math.abs(p.vy); }
+    // 不能跨越黄色内框：从下方碰到就反弹回去
+    const overlapX = p.x + p.r > LAUNCH.x && p.x - p.r < LAUNCH.x + LAUNCH.w;
+    if (overlapX && p.y - p.r < LAUNCH.y + LAUNCH.h && p.y > LAUNCH.y) {
+      p.y = LAUNCH.y + LAUNCH.h + p.r;
+      p.vy = Math.abs(p.vy);
+    }
   }
 
   state.particles = state.particles.filter((p) => !p.dead);
