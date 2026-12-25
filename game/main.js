@@ -14,6 +14,17 @@ const DOCK = { x: CX - 190, y: H - 205, w: 380, h: 185 };
 const LAUNCH = { x: CX - 75, y: H - 200, w: 150, h: 46 };
 let dragging = null;
 
+// 发射区加热：6 挡温度，影响晃动幅度并触发条件反应
+let dockTemp = 25;
+const HEAT_LEVELS = [100, 800, 1500, 3000, 6000, 10000];
+const heatBtn = document.getElementById('heatBtn');
+if (heatBtn) heatBtn.addEventListener('click', () => {
+  const idx = HEAT_LEVELS.indexOf(dockTemp);
+  dockTemp = idx === -1 || idx === HEAT_LEVELS.length - 1 ? 25 : HEAT_LEVELS[idx + 1];
+  heatBtn.classList.toggle('hot', dockTemp > 25);
+  log(`发射区温度：${dockTemp} ℃`);
+});
+
 // 拖拽：按住发射区内的粒子拖动，松开时若在内框中则发射到主圆
 canvas.addEventListener('mousedown', (e) => {
   const x = e.offsetX, y = e.offsetY;
@@ -33,9 +44,16 @@ canvas.addEventListener('mouseup', () => {
                    p.y > LAUNCH.y && p.y < LAUNCH.y + LAUNCH.h;
   if (inLaunch) {
     p.zone = 'table';
-    const dx = CX - p.x, dy = CY - p.y;
+    p.fading = false; p.alpha = 1; p.gas = false;
+    // 重新定位到圆边内侧，避免一进主圆就触发出界淡出
+    const dx = p.x - CX, dy = p.y - CY;
     const len = Math.hypot(dx, dy) || 1;
-    p.vx = dx / len * 5; p.vy = dy / len * 5;
+    const d = TABLE_R - p.r - 6;
+    p.x = CX + dx / len * d;
+    p.y = CY + dy / len * d;
+    const vx = CX - p.x, vy = CY - p.y;
+    const l2 = Math.hypot(vx, vy) || 1;
+    p.vx = vx / l2 * 5; p.vy = vy / l2 * 5;
     log(`已发射 ${p.sym} 到主圆`);
   }
 });
@@ -498,13 +516,34 @@ function applyPhysics() {
     }
   }
 
-  // 拖拽发射区内：只轻微晃动并在框内弹跳
+  // 拖拽发射区内：随温度轻微晃动并在框内弹跳
+  const thermal = Math.sqrt(dockTemp / 25);
   for (const p of dock) {
     if (p === dragging) continue;
-    p.vx += (Math.random() - 0.5) * 0.04;
-    p.vy += (Math.random() - 0.5) * 0.04;
+    p.vx += (Math.random() - 0.5) * 0.04 * thermal;
+    p.vy += (Math.random() - 0.5) * 0.04 * thermal;
     p.vx *= 0.9; p.vy *= 0.9;
     p.x += p.vx; p.y += p.vy;
+    // 沸腾：≥100 ℃ 水逐渐蒸发消散
+    if (dockTemp >= 100 && p.sym === 'H₂O') {
+      p.alpha -= 0.02;
+      if (p.alpha <= 0) p.dead = true;
+    }
+    // 分解：≥1500 ℃ Na₂CO₃ 分解为 Na₂O + CO₂
+    if (dockTemp >= 1500 && p.sym === 'Na₂CO₃') {
+      p.sym = 'Na₂O'; p.color = '#cfd8dc';
+      state.particles.push({
+        x: p.x + p.r, y: p.y - p.r, vx: 0, vy: 0,
+        P: 6, q: 0, m: 44, r: ballRadius(44), sym: 'CO₂',
+        color: '#cfd8dc', gas: true, alpha: 0.7, dead: false, zone: 'dock',
+      });
+      log('高温分解：Na₂CO₃ → Na₂O + CO₂↑');
+    }
+    // 发射区内的气体缓慢消散
+    if (p.gas) {
+      p.alpha -= 0.01;
+      if (p.alpha <= 0) p.dead = true;
+    }
     const lo = DOCK.x + p.r, hiX = DOCK.x + DOCK.w - p.r;
     const loY = DOCK.y + p.r, hiY = DOCK.y + DOCK.h - p.r;
     if (p.x < lo) { p.x = lo; p.vx = Math.abs(p.vx); }
@@ -658,6 +697,12 @@ function render() {
   ctx.strokeStyle = '#ffd54f';
   ctx.strokeRect(LAUNCH.x, LAUNCH.y, LAUNCH.w, LAUNCH.h);
   ctx.setLineDash([]);
+  // 发射区右上角显示当前温度
+  ctx.fillStyle = dockTemp > 25 ? '#ff8a65' : '#7cc4ff';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(dockTemp + ' ℃', DOCK.x + DOCK.w - 8, DOCK.y + 18);
+  ctx.textAlign = 'start';
   // 台面中心圈
   ctx.beginPath();
   ctx.arc(CX, CY, 60, 0, Math.PI * 2);

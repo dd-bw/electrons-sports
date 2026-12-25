@@ -33,6 +33,25 @@ body {
 /* 玩家与炮台覆盖层 */
 #players { position: absolute; inset: 0; pointer-events: none; }
 
+#players { position: absolute; inset: 0; pointer-events: none; }
+/* 发射区旁的加热按钮 */
+#heatBtn {
+  position: absolute;
+  left: 655px;
+  top: 618px;
+  padding: 4px 10px;
+  font-size: 13px;
+  background: #1a2230;
+  color: #ff8a65;
+  border: 1px solid #ff8a65;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#heatBtn.hot {
+  background: #ff8a65;
+  color: #10141c;
+}
+
 /* 底部输入区 */
 #inputBar {
   display: flex;
