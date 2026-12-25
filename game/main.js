@@ -45,10 +45,10 @@ document.querySelectorAll('#heatGrid button').forEach((b) => {
     dockTemp = parseInt(b.dataset.temp, 10);
     document.querySelectorAll('#heatGrid button').forEach((x) =>
       x.classList.toggle('active', x === b));
-    launchAllDock();
     log(`发射区温度：${dockTemp} ℃`);
   });
 });
+document.getElementById('launchAllBtn').addEventListener('click', launchAllDock);
 
 // 拖拽：按住发射区内的粒子拖动，松开时若在内框中则发射到主圆
 canvas.addEventListener('mousedown', (e) => {
@@ -316,17 +316,21 @@ function createParticle() {
     clearInputs();
     return;
   }
-  // 生成的粒子落在玩家下方的拖拽发射区内
+  // 生成的粒子落在发射框以外的准备区（大球不卡在内框）
+  const r = ballRadius(massOf(P));
+  const yMin = LAUNCH.y + LAUNCH.h + r + 6;
+  const yMax = DOCK.y + DOCK.h - r - 4;
+  const py = yMax > yMin ? yMin + Math.random() * (yMax - yMin) : Math.min(yMax, DOCK.y + DOCK.h - r - 4);
+  const px = DOCK.x + r + 4 + Math.random() * Math.max(1, DOCK.w - r * 2 - 8);
   const p = {
-    x: DOCK.x + 30 + Math.random() * (DOCK.w - 60),
-    y: LAUNCH.y + LAUNCH.h + 20 + Math.random() * (DOCK.h - LAUNCH.h - 50),
+    x: px, y: py,
     vx: (Math.random() - 0.5) * 1.5, vy: (Math.random() - 0.5) * 1.5,
     P, q: charge, m: massOf(P),
     sym: speciesSymbol(P, charge),
     color: speciesColor(P),
     gas: false, alpha: 1, dead: false, zone: 'dock',
   };
-  p.r = ballRadius(p.m);
+  p.r = r;
   state.particles.push(p);
   Net.send({ type: 'spawn', particle: { x: p.x, y: p.y, vx: p.vx, vy: p.vy, P: p.P, q: p.q, sym: p.sym, color: p.color } });
   log(`合成了 ${p.sym}`);

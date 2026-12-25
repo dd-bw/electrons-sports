@@ -34,14 +34,27 @@ body {
 #players { position: absolute; inset: 0; pointer-events: none; }
 
 #players { position: absolute; inset: 0; pointer-events: none; }
-/* 发射区旁的加热按钮组（同侧竖排，按钮下沿与准备区下沿对齐） */
+/* 发射区旁的加热按钮组（2×3） */
 #heatGrid {
   position: absolute;
   left: 650px;
-  bottom: 20px;
+  top: 615px;
   display: grid;
-  grid-template-columns: auto;
+  grid-template-columns: repeat(2, auto);
   gap: 6px;
+}
+/* 全部发射按钮：在温度按钮组下方 */
+#launchAllBtn {
+  position: absolute;
+  left: 650px;
+  top: 725px;
+  padding: 5px 12px;
+  font-size: 13px;
+  background: #1a2230;
+  color: #7cc4ff;
+  border: 1px solid #7cc4ff;
+  border-radius: 6px;
+  cursor: pointer;
 }
 #heatGrid button {
   padding: 3px 8px;
