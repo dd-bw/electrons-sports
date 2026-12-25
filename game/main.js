@@ -14,15 +14,16 @@ const DOCK = { x: CX - 190, y: H - 205, w: 380, h: 185 };
 const LAUNCH = { x: CX - 75, y: H - 200, w: 150, h: 46 };
 let dragging = null;
 
-// 发射区加热：6 挡温度，影响晃动幅度并触发条件反应
+// 发射区加热：6 挡温度按钮，影响晃动幅度并触发条件反应
 let dockTemp = 25;
 const HEAT_LEVELS = [100, 800, 1500, 3000, 6000, 10000];
-const heatBtn = document.getElementById('heatBtn');
-if (heatBtn) heatBtn.addEventListener('click', () => {
-  const idx = HEAT_LEVELS.indexOf(dockTemp);
-  dockTemp = idx === -1 || idx === HEAT_LEVELS.length - 1 ? 25 : HEAT_LEVELS[idx + 1];
-  heatBtn.classList.toggle('hot', dockTemp > 25);
-  log(`发射区温度：${dockTemp} ℃`);
+document.querySelectorAll('#heatGrid button').forEach((b) => {
+  b.addEventListener('click', () => {
+    dockTemp = parseInt(b.dataset.temp, 10);
+    document.querySelectorAll('#heatGrid button').forEach((x) =>
+      x.classList.toggle('active', x === b));
+    log(`发射区温度：${dockTemp} ℃`);
+  });
 });
 
 // 拖拽：按住发射区内的粒子拖动，松开时若在内框中则发射到主圆
@@ -62,6 +63,10 @@ canvas.addEventListener('mouseup', () => {
 function ballRadius(m) {
   return Math.max(12, Math.min(60, Math.cbrt(m) * 13));
 }
+
+// NiCo 虚构元素的球面图片（Node 测试环境无 Image）
+const NICO_IMG = typeof Image !== 'undefined' ? new Image() : null;
+if (NICO_IMG) NICO_IMG.src = 'NiCo.jpg';
 
 const state = {
   protons: 0,
@@ -320,36 +325,49 @@ function clearInputs() {
 let envMode = 'none';
 let ambient = { mode: 'none', name: '', ions: [] };
 
-// 各溶液的组成离子（P、q），多原子离子带自定义符号
+// 各溶液的组成离子（P、q），多原子离子带自定义符号；m 用于背景大球相对尺寸
 const AMBIENT_IONS = {
-  'NaCl': [{ P: 11, q: 1 }, { P: 17, q: -1 }],
-  'KNO₃': [{ P: 19, q: 1 }, { P: 7, q: -2, sym: 'NO₃⁻' }],
-  'BaCl₂': [{ P: 56, q: 2 }, { P: 17, q: -1 }],
-  'Na₂SO₄': [{ P: 11, q: 1 }, { P: 16, q: -2, sym: 'SO₄²⁻' }],
-  'HCl': [{ P: 1, q: 1 }, { P: 17, q: -1 }],
-  'NaOH': [{ P: 11, q: 1 }, { P: 8, q: -2, sym: 'OH⁻' }],
+  'NaCl': [{ P: 11, q: 1, m: 23 }, { P: 17, q: -1, m: 35 }],
+  'KNO₃': [{ P: 19, q: 1, m: 39 }, { P: 7, q: -2, sym: 'NO₃⁻', m: 62 }],
+  'BaCl₂': [{ P: 56, q: 2, m: 56 }, { P: 17, q: -1, m: 35 }],
+  'Na₂SO₄': [{ P: 11, q: 1, m: 23 }, { P: 16, q: -2, sym: 'SO₄²⁻', m: 96 }],
+  'HCl': [{ P: 1, q: 1, m: 1 }, { P: 17, q: -1, m: 35 }],
+  'NaOH': [{ P: 11, q: 1, m: 23 }, { P: 8, q: -2, sym: 'OH⁻', m: 17 }],
 };
 
 function ambientIonSym(ion) {
   return ion.sym || speciesSymbol(ion.P, ion.q);
 }
 
-// 在圆盘内随机撒一些环境离子（用于背景显示）
-function scatterAmbient(ionDefs, perType) {
+// 巨型环境粒子错行铺满圆盘：尺寸按相对质量等比（约 150px），组成按溶质占比
+function tileAmbient(ionDefs) {
   const ions = [];
-  ionDefs.forEach((def) => {
-    for (let i = 0; i < perType; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.random() * (TABLE_R - 40);
+  // 展开组成占比序列（如 BaCl₂：1 Ba²⁺ + 2 Cl⁻）
+  const seq = [];
+  ionDefs.forEach((def, i) => {
+    const count = ionDefs.length === 1 ? 1 : Math.max(1, Math.abs(ionDefs[1 - i].q));
+    for (let k = 0; k < count; k++) seq.push(def);
+  });
+  if (seq.length === 0) seq.push(ionDefs[0]);
+  // 错行平铺：偶数行不偏移，奇数行偏移半格
+  const S = 150;
+  let row = 0;
+  for (let y = CY - TABLE_R + 80; y <= CY + TABLE_R - 80; y += S, row++) {
+    const offset = row % 2 === 0 ? 0 : S / 2;
+    for (let x = CX - TABLE_R + 80 + offset; x <= CX + TABLE_R - 80; x += S) {
+      const d = Math.hypot(x - CX, y - CY);
+      if (d > TABLE_R - 60) continue;
+      const def = seq[ions.length % seq.length];
+      const m = def.m || 18;
       ions.push({
         sym: ambientIonSym(def),
         color: speciesColor(def.P),
-        x: CX + Math.cos(a) * r,
-        y: CY + Math.sin(a) * r,
+        x, y,
+        r: Math.max(40, Math.min(75, Math.cbrt(m) * 20)),
         P: def.P, q: def.q,
       });
     }
-  });
+  }
   return ions;
 }
 
@@ -358,11 +376,11 @@ function setEnvironment(mode) {
   ambient = { mode, name: '', ions: [] };
   if (mode === 'water') {
     ambient.name = 'H₂O';
-    ambient.ions = scatterAmbient([{ P: 1, q: 0, sym: 'H₂O' }], 10);
+    ambient.ions = tileAmbient([{ P: 1, q: 0, sym: 'H₂O', m: 18 }]);
   } else if (mode === 'salt' || mode === 'acidbase') {
     const pool = mode === 'salt' ? ['NaCl', 'KNO₃', 'BaCl₂', 'Na₂SO₄'] : ['HCl', 'NaOH'];
     ambient.name = pool[Math.floor(Math.random() * pool.length)];
-    ambient.ions = scatterAmbient(AMBIENT_IONS[ambient.name], 6);
+    ambient.ions = tileAmbient(AMBIENT_IONS[ambient.name]);
   }
   // 进场清理：溶液中已存在的 H₂O / H⁺ / OH⁻ / 对应盐电离离子直接消失
   const gone = new Set(['H₂O', 'H⁺', 'OH⁻']);
@@ -590,6 +608,15 @@ function react(a, b) {
     log(`发生了反应：生成气体 ${DIATOMIC[a.P]}`);
     return;
   }
+  // Ni + Co → 虚构元素 NiCo（球面显示图片）
+  if (a.q === 0 && b.q === 0 && ((a.P === 28 && b.P === 27) || (a.P === 27 && b.P === 28))) {
+    a.m += b.m;
+    a.r = ballRadius(a.m);
+    fuse(a, b, 'NiCo', '#7ea6b8', 0);
+    a.img = true;
+    log('反应：Ni + Co → NiCo（虚构元素）');
+    return;
+  }
   // 氧化还原：活泼金属（还原性强）与阳离子（氧化性强）相遇，转移一个电子
   if (a.q === 0 && b.q > 0 && activityOf(a.P) > activityOf(b.P) && activityOf(b.P) >= 0) {
     const red = a.sym, ox = b.sym;
@@ -663,16 +690,16 @@ function fuse(a, b, sym, color, q = 0) {
 // ---------- 渲染 ----------
 // 背景环境粒子（半透明，只写主要粒子）
 function drawAmbient() {
-  ctx.globalAlpha = 0.22;
+  ctx.globalAlpha = 0.3;
   ambient.ions.forEach((ion) => {
     ctx.beginPath();
-    ctx.arc(ion.x, ion.y, 9, 0, Math.PI * 2);
+    ctx.arc(ion.x, ion.y, ion.r, 0, Math.PI * 2);
     ctx.fillStyle = ion.color;
     ctx.fill();
-    ctx.fillStyle = '#9fb4d8';
-    ctx.font = '10px sans-serif';
+    ctx.fillStyle = textColorOn(ion.color);
+    ctx.font = 'bold ' + Math.round(ion.r * 0.45) + 'px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(ion.sym, ion.x, ion.y - 12);
+    ctx.fillText(ion.sym, ion.x, ion.y + ion.r * 0.15);
   });
   ctx.globalAlpha = 1;
   ctx.textAlign = 'start';
@@ -770,6 +797,17 @@ function render() {
   // 粒子
   for (const p of state.particles) {
     ctx.globalAlpha = p.alpha;
+    // NiCo 等虚构元素：球面显示图片
+    if (p.img && NICO_IMG.complete && NICO_IMG.naturalWidth > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(NICO_IMG, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+      continue;
+    }
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
     ctx.fillStyle = p.color;
