@@ -653,24 +653,26 @@ function react(a, b) {
   if (a.q === 0 && b.q === 0 && ((a.P === 28 && b.P === 27) || (a.P === 27 && b.P === 28))) {
     a.m += b.m;
     a.r = ballRadius(a.m);
-    fuse(a, b, 'NiCo', '#7ea6b8', 0);
+    fuse(a, b, { sym: 'NiCo', m: a.m, q: 0, color: '#7ea6b8' });
     a.img = true;
     log('反应：Ni + Co → NiCo（虚构元素）');
     return;
   }
-  // 氧化还原：活泼金属（还原性强）与阳离子（氧化性强）相遇，转移一个电子
+  // 氧化还原：电子得失按显示电荷推算（阳离子得到其电荷数的电子还原为原子）
   if (a.q === 0 && b.q > 0 && activityOf(a.P) > activityOf(b.P) && activityOf(b.P) >= 0) {
+    const t = b.q;
     const red = a.sym, ox = b.sym;
-    a.q += 1; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
-    b.q -= 1; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
-    log(`氧化还原：${red} 失电子 → ${a.sym}；${ox} 得电子 → ${b.sym}`);
+    a.q += t; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+    b.q -= t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+    log(`反应：${red} + ${ox} → ${a.sym} + ${b.sym}（转移 ${t} 个电子）`);
     return;
   }
   if (b.q === 0 && a.q > 0 && activityOf(b.P) > activityOf(a.P) && activityOf(a.P) >= 0) {
+    const t = a.q;
     const red = b.sym, ox = a.sym;
-    b.q += 1; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
-    a.q -= 1; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
-    log(`氧化还原：${red} 失电子 → ${b.sym}；${ox} 得电子 → ${a.sym}`);
+    b.q += t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+    a.q -= t; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+    log(`反应：${red} + ${ox} → ${b.sym} + ${a.sym}（转移 ${t} 个电子）`);
     return;
   }
   // 燃烧：碳 + 氧气 → 二氧化碳（气体）
@@ -697,19 +699,19 @@ function react(a, b) {
   }
   // H⁺ + O²⁻ → OH⁻（不直接生成 H₂O）
   if ((isIon(a, 1, 1) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 1, 1))) {
-    fuse(a, b, 'OH⁻', '#4fc3f7', -1);
+    fuse(a, b, { sym: 'OH⁻', m: 17, q: -1, color: '#4fc3f7' });
     log('反应：H⁺ + O²⁻ → OH⁻');
     return;
   }
   // H⁺ + OH⁻ → H₂O
   if ((isIon(a, 1, 1) && b.sym === 'OH⁻') || (isIon(b, 1, 1) && a.sym === 'OH⁻')) {
-    fuse(a, b, 'H₂O', '#4fc3f7');
+    fuse(a, b, { sym: 'H₂O', m: 18, q: 0, color: '#4fc3f7' });
     log('反应：H⁺ + OH⁻ → H₂O');
     return;
   }
   // Na⁺ + Cl⁻ → NaCl
   if ((isIon(a, 11, 1) && isIon(b, 17, -1)) || (isIon(a, 17, -1) && isIon(b, 11, 1))) {
-    fuse(a, b, 'NaCl', '#b0bec5');
+    fuse(a, b, { sym: 'NaCl', m: 58, q: 0, color: '#b0bec5' });
     log('反应：Na⁺ + Cl⁻ → NaCl');
     return;
   }
@@ -720,7 +722,7 @@ function react(a, b) {
       p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
       Math.hypot(p.x - mx, p.y - my) < 130);
     if (extras.length >= 2) {
-      fuse(a, b, 'CO₃²⁻', '#c8d8e8', -2);
+      fuse(a, b, { sym: 'CO₃²⁻', m: 60, q: -2, color: '#c8d8e8' });
       extras[0].dead = true;
       extras[1].dead = true;
       log('反应：C⁴⁺ + 3O²⁻ → CO₃²⁻');
@@ -732,7 +734,7 @@ function react(a, b) {
     const extra = findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 11, 1),
       (a.x + b.x) / 2, (a.y + b.y) / 2);
     if (extra) {
-      fuse(a, b, 'Na₂CO₃', '#d9d9d9', 0);
+      fuse(a, b, { sym: 'Na₂CO₃', m: 106, q: 0, color: '#d9d9d9' });
       extra.dead = true;
       log('反应：2Na⁺ + CO₃²⁻ → Na₂CO₃');
     }
@@ -744,8 +746,13 @@ function makeGas(p, sym) {
   p.gas = true; p.sym = sym; p.vx *= 0.3; p.vy = -1;
 }
 
-function fuse(a, b, sym, color, q = 0) {
-  a.sym = sym; a.color = color; a.q = q;
+// 融合：产物质量/尺寸/电荷按产物表统一，不随碰撞顺序变化
+function fuse(a, b, product) {
+  a.sym = product.sym;
+  a.color = product.color;
+  a.q = product.q;
+  a.m = product.m;
+  a.r = ballRadius(a.m);
   a.vx = (a.vx + b.vx) / 2; a.vy = (a.vy + b.vy) / 2;
   b.dead = true;
 }
