@@ -756,14 +756,18 @@ function react(a, b) {
       return;
     }
   }
-  // 兜底：任意碰撞都反应——融合为一个新粒子（电荷守恒、质量相加）
-  fuse(a, b, {
-    sym: a.sym + b.sym,
-    m: a.m + b.m,
-    q: a.q + b.q,
-    color: a.m >= b.m ? a.color : b.color,
-  });
-  log(`反应：${a.sym} + ${b.sym} → ${a.sym}${b.sym}`);
+  // 弱酸：2H⁺ + CO₃²⁻ → H₂CO₃（弱酸，分子形式；不稳定，遇热分解为 H₂O + CO₂↑）
+  if ((isIon(a, 1, 1) && b.sym === 'CO₃²⁻') || (isIon(b, 1, 1) && a.sym === 'CO₃²⁻')) {
+    const extra = findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 1, 1),
+      (a.x + b.x) / 2, (a.y + b.y) / 2);
+    if (extra) {
+      fuse(a, b, { sym: 'H₂CO₃', m: 62, q: 0, color: '#b3e5fc' });
+      extra.dead = true;
+      log('反应：2H⁺ + CO₃²⁻ → H₂CO₃（弱酸）');
+    }
+    return;
+  }
+  // 其余碰撞不反应：只有电子得失、生成水/气体/沉淀/弱酸弱碱才反应
 }
 
 function makeGas(p, sym) {
