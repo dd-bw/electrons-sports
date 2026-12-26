@@ -182,10 +182,11 @@ function renderConfig() {
     return ka[0] - kb[0] || ka[1] - kb[1];
   });
   const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
+  // 固定三行分组：1s~3d / 4s~5d / 5f~7p
   const rows = [
-    sorted.slice(0, 7),
-    sorted.slice(7, 14),
-    sorted.slice(14),
+    sorted.slice(0, 6),
+    sorted.slice(6, 13),
+    sorted.slice(13),
   ];
   electronDisplay.innerHTML = '';
   // 三行常驻全显示，不再动态显隐
@@ -196,7 +197,7 @@ function renderConfig() {
       const s = document.createElement('span');
       const n = val(orb);
       s.textContent = orb + toSuperscript(n);
-      const cls = ['orb'];
+      const cls = ['orb', 'sh' + orb[0]];
       if (orb === currentOrbit()) cls.push('sel');
       else if (n === 0) cls.push('zero');
       s.className = cls.join(' ');
