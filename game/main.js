@@ -5,7 +5,7 @@ const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpe
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const CX = 350, CY = 400; // 主圆在左，右侧放准备区，一屏装下
+const CX = 350, CY = 360; // 主圆在左，右侧放准备区，一屏装下
 // 圆形盘面半径
 const TABLE_R = 290;
 
@@ -174,37 +174,32 @@ function currentOrbit() {
 }
 
 function renderConfig() {
-  // 全部轨道按层序分三行显示（每行 9 个），整行一起显示/消失。
-  // 行内有电子正常显示，0 电子灰色，选中轨道高亮。
-  const sorted = ORBIT_ORDER.slice().sort((a, b) => {
-    const ka = [parseInt(a[0], 10), 'spdf'.indexOf(a[1])];
-    const kb = [parseInt(b[0], 10), 'spdf'.indexOf(b[1])];
-    return ka[0] - kb[0] || ka[1] - kb[1];
-  });
-  const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
-  // 固定三行分组：1s~3d / 4s~5d / 5f~7p
-  const rows = [
-    sorted.slice(0, 6),
-    sorted.slice(6, 13),
-    sorted.slice(13),
-  ];
+  // 圣诞树布局：每层一行（1..7），列 s/p/d/f；该层不存在的亚层显示占位…
+  // 行内有电子正常显示，0 电子灰色，选中轨道高亮
   electronDisplay.innerHTML = '';
-  // 三行常驻全显示，不再动态显隐
-  rows.forEach((row) => {
+  const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
+  for (let n = 1; n <= 7; n++) {
     const rowDiv = document.createElement('div');
     rowDiv.className = 'orb-row';
-    row.forEach((orb) => {
+    ['s', 'p', 'd', 'f'].forEach((l) => {
+      const orb = n + l;
+      const exists = ORBIT_ORDER.includes(orb);
       const s = document.createElement('span');
-      const n = val(orb);
-      s.textContent = orb + toSuperscript(n);
-      const cls = ['orb', 'sh' + orb[0]];
-      if (orb === currentOrbit()) cls.push('sel');
-      else if (n === 0) cls.push('zero');
-      s.className = cls.join(' ');
+      if (!exists) {
+        s.className = 'orb slot';
+        s.textContent = '…';
+      } else {
+        const cnt = val(orb);
+        s.textContent = orb + toSuperscript(cnt);
+        const cls = ['orb', 'sh' + n];
+        if (orb === currentOrbit()) cls.push('sel');
+        else if (cnt === 0) cls.push('zero');
+        s.className = cls.join(' ');
+      }
       rowDiv.appendChild(s);
     });
     electronDisplay.appendChild(rowDiv);
-  });
+  }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
   // 圈右上角显示当前输入的电子总数，格式 e⁻:n（仅 - 为角标）
   let total = 0;

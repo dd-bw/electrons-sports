@@ -176,6 +176,11 @@ body {
 #electronDisplay .orb.sh5 { background: rgba(186, 104, 200, .16); }
 #electronDisplay .orb.sh6 { background: rgba(77, 182, 172, .16); }
 #electronDisplay .orb.sh7 { background: rgba(239, 83, 80, .16); }
+#electronDisplay .orb.slot {
+  color: rgba(124, 196, 255, .25);
+  background: transparent;
+  border: 1px dashed rgba(74, 90, 118, .6);
+}
 /* 未选中且电子数为 0 的轨道：灰色半透明 */
 #electronDisplay .orb.zero {
   color: rgba(124, 196, 255, .35);
