@@ -174,49 +174,45 @@ function currentOrbit() {
 }
 
 function renderConfig() {
-  // 显示按层排序（3d 在 4s 前面），逐个轨道一个 span，当前轨道高亮。
-  // 未选中且末尾连续 0 电子的轨道不显示；未选中的 0 电子轨道灰色半透明。
-  const upto = Math.max(state.maxOrbit, state.orbitIndex);
-  const orbs = [];
-  for (let i = 0; i <= upto; i++) orbs.push(ORBIT_ORDER[i]);
-  orbs.sort((a, b) => {
+  // 全部轨道按层序分三行显示（每行 9 个），整行一起显示/消失。
+  // 行内有电子正常显示，0 电子灰色，选中轨道高亮。
+  const sorted = ORBIT_ORDER.slice().sort((a, b) => {
     const ka = [parseInt(a[0], 10), 'spdf'.indexOf(a[1])];
     const kb = [parseInt(b[0], 10), 'spdf'.indexOf(b[1])];
     return ka[0] - kb[0] || ka[1] - kb[1];
   });
   const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
-  // 显示到 max(选中轨道, 最后一个有电子的轨道) 为止，之后的隐藏；
-  // 0 电子且非选中的轨道灰色，选中轨道高亮
-  const selIdx = state.orbitIndex;
-  let lastNonZero = selIdx;
-  orbs.forEach((orb) => {
-    if (val(orb) !== 0) lastNonZero = Math.max(lastNonZero, ORBIT_ORDER.indexOf(orb));
-  });
-  const shown = orbs.filter((orb) => {
-    if (orb === currentOrbit()) return true;
-    if (val(orb) !== 0) return true;
-    return ORBIT_ORDER.indexOf(orb) <= Math.max(selIdx, lastNonZero);
-  });
+  const rows = [
+    sorted.slice(0, 9),
+    sorted.slice(9, 18),
+    sorted.slice(18),
+  ];
   electronDisplay.innerHTML = '';
-  if (shown.length === 0) {
+  let anyRow = false;
+  rows.forEach((row) => {
+    // 整行同显同隐：行内有电子或含选中轨道才显示
+    const visible = row.some((orb) => orb === currentOrbit()) ||
+      row.some((orb) => val(orb) !== 0);
+    if (!visible) return;
+    anyRow = true;
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'orb-row';
+    row.forEach((orb) => {
+      const s = document.createElement('span');
+      const n = val(orb);
+      s.textContent = orb + toSuperscript(n);
+      const cls = ['orb'];
+      if (orb === currentOrbit()) cls.push('sel');
+      else if (n === 0) cls.push('zero');
+      s.className = cls.join(' ');
+      rowDiv.appendChild(s);
+    });
+    electronDisplay.appendChild(rowDiv);
+  });
+  if (!anyRow) {
     const s = document.createElement('span');
     s.className = 'empty';
     s.textContent = '尚未选择轨道';
-    electronDisplay.appendChild(s);
-  }
-  let prevShell = null;
-  for (const orb of shown) {
-    const s = document.createElement('span');
-    const n = val(orb);
-    s.textContent = orb + toSuperscript(n);
-    const cls = ['orb'];
-    if (orb === currentOrbit()) cls.push('sel');
-    if (orb !== currentOrbit() && n === 0) cls.push('zero');
-    // 跨层间距大于同层间距
-    const shell = orb[0];
-    if (prevShell !== null && shell !== prevShell) cls.push('shellgap');
-    prevShell = shell;
-    s.className = cls.join(' ');
     electronDisplay.appendChild(s);
   }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();

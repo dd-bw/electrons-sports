@@ -154,6 +154,10 @@ body {
   gap: 3px;
   overflow-x: auto;
 }
+#electronDisplay .orb-row {
+  display: flex;
+  gap: 3px;
+}
 #electronDisplay .orb {
   padding: 1px 5px;
   border-radius: 4px;
