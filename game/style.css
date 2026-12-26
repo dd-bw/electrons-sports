@@ -6,8 +6,20 @@ body {
   font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   min-height: 100vh;
+  padding: 10px;
+  position: relative;
+}
+
+#envBar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  background: rgba(16, 20, 28, .8);
+  padding: 4px 10px;
+  border-radius: 10px;
 }
 
 #temperature {

@@ -5,7 +5,7 @@ const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpe
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const CX = 350, CY = 360; // 主圆在左，右侧放准备区，一屏装下
+const CX = 300, CY = 300; // table 左/上边距 10px + 半径 290
 // 圆形盘面半径
 const TABLE_R = 290;
 
@@ -174,28 +174,21 @@ function currentOrbit() {
 }
 
 function renderConfig() {
-  // 圣诞树布局：每层一行（1..7），列 s/p/d/f；该层不存在的亚层显示占位…
+  // 壳层树布局：每层一行（1..7），只显示存在的亚层；常驻全显示
   // 行内有电子正常显示，0 电子灰色，选中轨道高亮
   electronDisplay.innerHTML = '';
   const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
   for (let n = 1; n <= 7; n++) {
     const rowDiv = document.createElement('div');
     rowDiv.className = 'orb-row';
-    ['s', 'p', 'd', 'f'].forEach((l) => {
-      const orb = n + l;
-      const exists = ORBIT_ORDER.includes(orb);
+    ORBIT_ORDER.filter((orb) => orb[0] === String(n)).forEach((orb) => {
       const s = document.createElement('span');
-      if (!exists) {
-        s.className = 'orb slot';
-        s.textContent = '…';
-      } else {
-        const cnt = val(orb);
-        s.textContent = orb + toSuperscript(cnt);
-        const cls = ['orb', 'sh' + n];
-        if (orb === currentOrbit()) cls.push('sel');
-        else if (cnt === 0) cls.push('zero');
-        s.className = cls.join(' ');
-      }
+      const cnt = val(orb);
+      s.textContent = orb + toSuperscript(cnt);
+      const cls = ['orb', 'sh' + n];
+      if (orb === currentOrbit()) cls.push('sel');
+      else if (cnt === 0) cls.push('zero');
+      s.className = cls.join(' ');
       rowDiv.appendChild(s);
     });
     electronDisplay.appendChild(rowDiv);
