@@ -188,13 +188,8 @@ function renderConfig() {
     sorted.slice(18),
   ];
   electronDisplay.innerHTML = '';
-  let anyRow = false;
+  // 三行常驻全显示，不再动态显隐
   rows.forEach((row) => {
-    // 整行同显同隐：行内有电子或含选中轨道才显示
-    const visible = row.some((orb) => orb === currentOrbit()) ||
-      row.some((orb) => val(orb) !== 0);
-    if (!visible) return;
-    anyRow = true;
     const rowDiv = document.createElement('div');
     rowDiv.className = 'orb-row';
     row.forEach((orb) => {
@@ -209,12 +204,6 @@ function renderConfig() {
     });
     electronDisplay.appendChild(rowDiv);
   });
-  if (!anyRow) {
-    const s = document.createElement('span');
-    s.className = 'empty';
-    s.textContent = '尚未选择轨道';
-    electronDisplay.appendChild(s);
-  }
   orbitLabel.textContent = '当前轨道: ' + currentOrbit();
   // 圈右上角显示当前输入的电子总数，格式 e⁻:n（仅 - 为角标）
   let total = 0;
