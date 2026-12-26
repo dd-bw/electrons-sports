@@ -34,20 +34,33 @@ body {
 #players { position: absolute; inset: 0; pointer-events: none; }
 
 #players { position: absolute; inset: 0; pointer-events: none; }
-/* 发射区旁的加热按钮组（2×3） */
+/* 发射区旁的加热按钮组（一排，上沿与主圆上沿对齐） */
 #heatGrid {
   position: absolute;
   left: 660px;
-  top: 250px;
+  top: 110px;
   display: grid;
-  grid-template-columns: repeat(2, auto);
-  gap: 6px;
+  grid-template-columns: repeat(6, auto);
+  gap: 4px;
 }
-/* 全部发射按钮：在温度按钮组下方 */
+#heatGrid button {
+  padding: 3px 6px;
+  font-size: 12px;
+  background: #1a2230;
+  color: #ff8a65;
+  border: 1px solid #ff8a65;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#heatGrid button.active {
+  background: #ff8a65;
+  color: #10141c;
+}
+/* 全部发射按钮：在温度按钮排下方 */
 #launchAllBtn {
   position: absolute;
   left: 660px;
-  top: 355px;
+  top: 146px;
   padding: 5px 12px;
   font-size: 13px;
   background: #1a2230;
@@ -70,13 +83,18 @@ body {
   color: #10141c;
 }
 
-/* 底部输入区 */
+/* 底部输入区：上沿固定（560），随换行向下延展，主圆下沿（690）处恰好占满 */
 #inputBar {
+  position: absolute;
+  left: 660px;
+  top: 560px;
+  width: 570px;
+  max-height: 130px;
   display: flex;
-  gap: 16px;
-  align-items: center;
-  margin: 12px 0;
-  padding: 10px 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px 12px;
   background: #1a2230;
   border: 1px solid #3a4a66;
   border-radius: 10px;
@@ -122,26 +140,27 @@ body {
 #electronBox { display: flex; flex-direction: column; gap: 4px; }
 
 #electronDisplay {
-  width: 560px;
-  min-height: 38px;
-  padding: 6px 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
   background: #0d1118;
   border: 1px solid #4a5a76;
   border-radius: 6px;
   font-family: Consolas, monospace;
-  font-size: 18px;
+  font-size: 14px;
   color: #7cc4ff;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   overflow-x: auto;
 }
 #electronDisplay .orb {
-  padding: 2px 8px;
+  padding: 1px 5px;
   border-radius: 4px;
   border: 1px solid transparent;
   white-space: nowrap;
+  font-size: 13px;
 }
 /* 跨层轨道之间用更大的间距 */
 #electronDisplay .orb.shellgap {
