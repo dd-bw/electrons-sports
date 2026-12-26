@@ -130,12 +130,12 @@ function turretPos(i, n, side) {
   };
 }
 
-// 选中炮台前侧的固定发射点（按球大小内收，防止球一出现就出界消失）
+// 选中炮台前侧的固定发射点（沿炮口-中心连线、按球大小内收，更靠近炮台）
 function turretFrontPoint(r) {
   const pos = turretPos(state.myIndex, state.roomCount, state.selected);
   const dx = CX - pos.x, dy = CY - pos.y;
   const l = Math.hypot(dx, dy) || 1;
-  const d = TABLE_R - (r || 20) - 4;
+  const d = TABLE_R - Math.max((r || 20) * 0.65, 8) - 2;
   return { x: pos.x + dx / l * d, y: pos.y + dy / l * d };
 }
 
@@ -510,7 +510,7 @@ document.querySelectorAll('#envBar button').forEach((b) => {
 });
 
 // ---------- 物理与反应 ----------
-const COULOMB = 900;    // 库仑力系数（调参用）
+const COULOMB = 450;    // 库仑力系数（调参用）
 const DIATOMIC = { 1: 'H₂', 7: 'N₂', 8: 'O₂', 9: 'F₂', 17: 'Cl₂' };
 
 function applyPhysics() {
@@ -704,6 +704,14 @@ function react(a, b) {
       return;
     }
   }
+  // NiCo⁻ + H⁺ → HNiCo↑（虚构气体）
+  if ((isIon(a, 1, 1) && b.sym === 'NiCo⁻') || (isIon(b, 1, 1) && a.sym === 'NiCo⁻')) {
+    const nico = a.sym === 'NiCo⁻' ? a : b;
+    const h = nico === a ? b : a;
+    fuse(nico, h, { sym: 'HNiCo', m: nico.m + 1, q: 0, color: '#7ea6b8', img: true, gas: true });
+    log('反应：NiCo⁻ + H⁺ → HNiCo↑（虚构气体）');
+    return;
+  }
   // H⁺ + O²⁻ → OH⁻（不直接生成 H₂O）
   if ((isIon(a, 1, 1) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 1, 1))) {
     fuse(a, b, { sym: 'OH⁻', m: 17, q: -1, color: '#4fc3f7' });
@@ -760,6 +768,9 @@ function fuse(a, b, product) {
   a.q = product.q;
   a.m = product.m;
   a.r = ballRadius(a.m);
+  a.img = !!product.img;
+  a.gas = !!product.gas;
+  if (a.gas) a.vy = -1;
   a.vx = (a.vx + b.vx) / 2; a.vy = (a.vy + b.vy) / 2;
   b.dead = true;
 }
