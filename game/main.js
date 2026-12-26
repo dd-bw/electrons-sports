@@ -510,7 +510,7 @@ document.querySelectorAll('#envBar button').forEach((b) => {
 });
 
 // ---------- 物理与反应 ----------
-const COULOMB = 450;    // 库仑力系数（调参用）
+const COULOMB = 225;    // 库仑力系数（调参用）
 const DIATOMIC = { 1: 'H₂', 7: 'N₂', 8: 'O₂', 9: 'F₂', 17: 'Cl₂' };
 
 function applyPhysics() {
@@ -755,6 +755,14 @@ function react(a, b) {
     }
     return;
   }
+  // 兜底：任意碰撞都反应——融合为一个新粒子（电荷守恒、质量相加）
+  fuse(a, b, {
+    sym: a.sym + b.sym,
+    m: a.m + b.m,
+    q: a.q + b.q,
+    color: a.m >= b.m ? a.color : b.color,
+  });
+  log(`反应：${a.sym} + ${b.sym} → ${a.sym}${b.sym}`);
 }
 
 function makeGas(p, sym) {
