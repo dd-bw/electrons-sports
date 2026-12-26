@@ -115,8 +115,8 @@ function playerAngle(i, n) {
 
 function turretPos(i, n, side) {
   const a = playerAngle(i, n);
-  // 炮台在自身位置左右各偏移一点，固定在圆盘边缘
-  const off = side === 'left' ? -0.12 : 0.12;
+  // 炮台在自身位置左右各偏移一点，固定在圆盘边缘（左右以玩家视角为准）
+  const off = side === 'left' ? 0.12 : -0.12;
   return {
     x: CX + Math.cos(a + off) * TABLE_R,
     y: CY + Math.sin(a + off) * TABLE_R,
