@@ -724,12 +724,7 @@ function react(a, b) {
     log('反应：H⁺ + OH⁻ → H₂O');
     return;
   }
-  // Na⁺ + Cl⁻ → NaCl
-  if ((isIon(a, 11, 1) && isIon(b, 17, -1)) || (isIon(a, 17, -1) && isIon(b, 11, 1))) {
-    fuse(a, b, { sym: 'NaCl', m: 58, q: 0, color: '#b0bec5' });
-    log('反应：Na⁺ + Cl⁻ → NaCl');
-    return;
-  }
+  // NaCl、Na₂CO₃ 等可溶盐：离子保持离子形式，不生成分子（见下方难溶物规则）
   // C⁴⁺ + 3O²⁻ → CO₃²⁻（碰撞一对 O²⁻，还需附近再找齐 2 个 O²⁻）
   if ((isIon(a, 6, 4) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 6, 4))) {
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -744,16 +739,22 @@ function react(a, b) {
     }
     return;
   }
-  // 2Na⁺ + CO₃²⁻ → Na₂CO₃
-  if ((isIon(a, 11, 1) && b.sym === 'CO₃²⁻') || (isIon(b, 11, 1) && a.sym === 'CO₃²⁻')) {
-    const extra = findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 11, 1),
-      (a.x + b.x) / 2, (a.y + b.y) / 2);
-    if (extra) {
-      fuse(a, b, { sym: 'Na₂CO₃', m: 106, q: 0, color: '#d9d9d9' });
-      extra.dead = true;
-      log('反应：2Na⁺ + CO₃²⁻ → Na₂CO₃');
+  // 难溶物：对应离子对碰撞生成沉淀↓（不生成可溶盐分子）
+  const PRECIPITATES = [
+    { a: { P: 47, q: 1, sym: 'Ag⁺' }, b: { P: 17, q: -1, sym: 'Cl⁻' }, ppt: 'AgCl', m: 143, color: '#eceff1' },
+    { a: { P: 82, q: 2, sym: 'Pb²⁺' }, b: { P: 17, q: -1, sym: 'Cl⁻' }, ppt: 'PbCl₂', m: 278, color: '#e0e0e0' },
+    { a: { P: 56, q: 2, sym: 'Ba²⁺' }, b: { P: 16, q: -2, sym: 'SO₄²⁻' }, ppt: 'BaSO₄', m: 233, color: '#f5f5f5' },
+    { a: { P: 20, q: 2, sym: 'Ca²⁺' }, b: { P: 16, q: -2, sym: 'SO₄²⁻' }, ppt: 'CaSO₄', m: 136, color: '#eeeeee' },
+    { a: { P: 20, q: 2, sym: 'Ca²⁺' }, b: { P: 8, q: -2, sym: 'CO₃²⁻' }, ppt: 'CaCO₃', m: 100, color: '#e8e8e8' },
+    { a: { P: 56, q: 2, sym: 'Ba²⁺' }, b: { P: 8, q: -2, sym: 'CO₃²⁻' }, ppt: 'BaCO₃', m: 197, color: '#e8e8e8' },
+  ];
+  for (const r of PRECIPITATES) {
+    const hit = (p, ion) => ion.sym ? p.sym === ion.sym : isIon(p, ion.P, ion.q);
+    if ((hit(a, r.a) && hit(b, r.b)) || (hit(a, r.b) && hit(b, r.a))) {
+      fuse(a, b, { sym: r.ppt, m: r.m, q: 0, color: r.color });
+      log(`反应：${r.a.sym} + ${r.b.sym} → ${r.ppt}↓`);
+      return;
     }
-    return;
   }
   // 兜底：任意碰撞都反应——融合为一个新粒子（电荷守恒、质量相加）
   fuse(a, b, {
