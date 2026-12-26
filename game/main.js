@@ -10,8 +10,8 @@ const CX = 300, CY = 300; // table 左/上边距 10px + 半径 290
 const TABLE_R = 290;
 
 // 玩家右侧的准备区（外框 + 内框），纵向压缩上抬，下沿不与创造区重叠
-const DOCK = { x: 660, y: 180, w: 570, h: 360 };
-const LAUNCH = { x: 675, y: 205, w: 300, h: 60 };
+const DOCK = { x: 660, y: 60, w: 570, h: 340 };
+const LAUNCH = { x: 675, y: 75, w: 300, h: 60 };
 let dragging = null;
 
 // 全部发射：准备区粒子逐个入队，从炮台前侧固定点按有空位先后射出
