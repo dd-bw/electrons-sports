@@ -22,7 +22,7 @@
 
   <!-- 台面 -->
   <div id="stage">
-    <canvas id="table" width="900" height="820"></canvas>
+    <canvas id="table" width="1250" height="820"></canvas>
     <div id="players"></div>
     <div id="heatGrid">
       <button data-temp="25">🌡 25℃</button>
@@ -33,26 +33,27 @@
       <button data-temp="10000">🌡 10000℃</button>
     </div>
     <button id="launchAllBtn">🚀 全部发射</button>
-  </div>
 
-  <!-- 底部输入区 -->
-  <div id="inputBar">
-    <!-- 左侧：质子圈 -->
-    <div id="protonBox" title="质子数（+ / - 调整）">
-      <div id="protonCircle">
-        <span id="protonCount">0</span>
-        <div id="protonBalls"></div>
+    <!-- 底部输入区 -->
+    <div id="inputBar">
+      <!-- 左侧：质子圈 -->
+      <div id="protonBox" title="质子数（+ / - 调整）">
+        <div id="protonCircle">
+          <span id="protonCount">0</span>
+          <div id="protonBalls"></div>
+        </div>
+        <div class="hint">质子 ( + / - )</div>
       </div>
-      <div class="hint">质子 ( + / - )</div>
-    </div>
-    <!-- 电子总数（在 protonBox 矩形框外） -->
-    <div id="electronTotal">e<sup>-:0</sup></div>
 
-    <!-- 电子式显示区（div+span，当前轨道高亮） -->
-    <div id="electronBox">
-      <div id="electronDisplay"></div>
-      <div id="orbitLabel">当前轨道: 1s</div>
-      <div class="hint">Tab / ←→ 切轨道，数字键输入电子数，Enter 合成粒子</div>
+      <!-- 电子式显示区（div+span，当前轨道高亮，始终在质子圆球右侧） -->
+      <div id="electronBox">
+        <div id="electronDisplay"></div>
+        <div id="orbitLabel">当前轨道: 1s</div>
+        <div class="hint">Tab / ←→ 切轨道，数字键输入电子数，Enter 合成粒子</div>
+      </div>
+
+      <!-- 电子总数（放在最后） -->
+      <div id="electronTotal">e<sup>-:0</sup></div>
     </div>
   </div>
 

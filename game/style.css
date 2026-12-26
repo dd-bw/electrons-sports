@@ -146,7 +146,7 @@ body {
   border: 1px solid #4a5a76;
   border-radius: 6px;
   font-family: Consolas, monospace;
-  font-size: 14px;
+  font-size: 18px;
   color: #7cc4ff;
   display: flex;
   flex-wrap: wrap;
@@ -159,11 +159,11 @@ body {
   gap: 3px;
 }
 #electronDisplay .orb {
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 4px;
   border: 1px solid transparent;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 16px;
 }
 /* 跨层轨道之间用更大的间距 */
 #electronDisplay .orb.shellgap {

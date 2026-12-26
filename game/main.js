@@ -183,9 +183,9 @@ function renderConfig() {
   });
   const val = (orb) => state.config[orb] === undefined ? 0 : state.config[orb];
   const rows = [
-    sorted.slice(0, 9),
-    sorted.slice(9, 18),
-    sorted.slice(18),
+    sorted.slice(0, 7),
+    sorted.slice(7, 14),
+    sorted.slice(14),
   ];
   electronDisplay.innerHTML = '';
   // 三行常驻全显示，不再动态显隐
