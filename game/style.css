@@ -89,7 +89,6 @@ body {
   left: 660px;
   top: 560px;
   width: 570px;
-  max-height: 130px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
