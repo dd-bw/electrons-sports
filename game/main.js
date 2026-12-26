@@ -90,9 +90,16 @@ function ballRadius(m) {
   return Math.max(12, Math.min(60, Math.cbrt(m) * 13));
 }
 
-// NiCo 虚构元素的球面图片（Node 测试环境无 Image）
-const NICO_IMG = typeof Image !== 'undefined' ? new Image() : null;
-if (NICO_IMG) NICO_IMG.src = 'NiCo.jpg';
+// 虚构元素球面图片（Node 测试环境无 Image）
+const IMG_FILES = { 'NiCo': 'NiCo.jpg', 'NiCo⁻': 'NiCo-.jpg', 'HNiCo': 'HNiCo.jpg' };
+const IMGS = {};
+if (typeof Image !== 'undefined') {
+  Object.keys(IMG_FILES).forEach((sym) => {
+    const img = new Image();
+    img.src = IMG_FILES[sym];
+    IMGS[sym] = img;
+  });
+}
 
 const state = {
   protons: 0,
@@ -867,13 +874,13 @@ function render() {
   // 粒子
   for (const p of state.particles) {
     ctx.globalAlpha = p.alpha;
-    // NiCo 等虚构元素：球面显示图片
-    if (p.img && NICO_IMG.complete && NICO_IMG.naturalWidth > 0) {
+    // 虚构元素：球面按圆形裁剪显示图片
+    if (p.img && IMGS[p.sym] && IMGS[p.sym].complete && IMGS[p.sym].naturalWidth > 0) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(NICO_IMG, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      ctx.drawImage(IMGS[p.sym], p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
       ctx.restore();
       ctx.globalAlpha = 1;
       continue;
