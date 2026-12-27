@@ -546,10 +546,10 @@ function applyPhysics() {
     const jitter = 0.04 * Math.min(2, 30 / p.m + 0.6);
     p.vx += (Math.random() - 0.5) * jitter;
     p.vy += (Math.random() - 0.5) * jitter;
-    // 离子（非气体）轻微向中心，气体向四周扩散（幅度都与随机偏移相当）
+    // 离子（非气体）轻微向中心，气体自然向四周扩散（幅度明显大于离子内聚）
     if (!p.fading) {
       const rd = Math.hypot(p.x - CX, p.y - CY) || 1;
-      const dir = p.gas ? 0.04 : -0.04;
+      const dir = p.gas ? 0.12 : -0.04;
       p.vx += (p.x - CX) / rd * dir;
       p.vy += (p.y - CY) / rd * dir;
     }
@@ -690,6 +690,19 @@ function react(a, b) {
     makeGas(fuel, 'CO₂');
     ox.dead = true;
     log('反应：C + O₂ → CO₂↑');
+    return;
+  }
+  // 活泼金属 + 水 → 金属离子 + OH⁻ + H₂↑（电子得失：金属失 1 个电子）
+  if ((a.sym === 'H₂O' && b.q === 0 && activityOf(b.P) > 6) ||
+      (b.sym === 'H₂O' && a.q === 0 && activityOf(a.P) > 6)) {
+    const metal = a.sym === 'H₂O' ? b : a;
+    const water = metal === a ? b : a;
+    const old = metal.sym;
+    metal.q += 1; metal.sym = speciesSymbol(metal.P, metal.q); metal.color = speciesColor(metal.P);
+    water.q = -1; water.sym = 'OH⁻'; water.color = '#4fc3f7'; water.m = 17;
+    water.r = ballRadius(17); water.P = 8;
+    spawnParticleNear(water, { sym: 'H₂', color: '#dbe4ec', gas: true, m: 2, P: 1, q: 0 });
+    log(`反应：${old} + H₂O → ${metal.sym} + OH⁻ + H₂↑`);
     return;
   }
   // NiCo（虚构元素）氧化性极强：能氧化金属与阴离子
