@@ -563,9 +563,7 @@ function applyPhysics() {
     p.vx *= 0.985; p.vy *= 0.985;
     p.x += p.vx; p.y += p.vy;
     if (p.gas) {
-      p.vy -= 0.15; // 气体上浮
-      p.alpha -= 0.004;
-      if (p.y < -20 || p.alpha <= 0) p.dead = true;
+      p.vy -= 0.15; // 气体上浮并自然外扩；只有脱离边界（进入淡出）才消失
     }
     // 出边界：开始淡出并向下落下
     const d = Math.hypot(p.x - CX, p.y - CY);
