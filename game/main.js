@@ -415,7 +415,8 @@ function setEnvironment(mode) {
     ambient.ions = tileAmbient(AMBIENT_IONS[ambient.name]);
   }
   // 进场清理：溶液中已存在的 H₂O / H⁺ / OH⁻ / 对应盐电离离子直接消失（准备区保留）
-  const gone = new Set(['H₂O', 'H⁺', 'OH⁻']);
+  const gone = new Set();
+  if (envMode !== 'none') gone.add('H₂O'); // 溶剂水：环境非无时属于环境粒子
   ambient.ions.forEach((ion) => gone.add(ion.sym));
   state.particles = state.particles.filter((p) => p.zone === 'dock' || !gone.has(p.sym));
   document.querySelectorAll('#envBar button').forEach((b) => {
@@ -424,10 +425,10 @@ function setEnvironment(mode) {
   log('环境切换：' + (mode === 'none' ? '无' : (mode === 'water' ? '水' : ambient.name + ' 溶液')));
 }
 
-// 出生检测：当前环境下属于环境组分（H₂O/H⁺/OH⁻/溶液离子）的物质不应以实体粒子存在
+// 出生检测：当前环境下属于环境组分（溶剂水 + 该溶液自身离子）的物质不应以实体粒子存在
 function isAmbientSpecies(sym) {
   if (envMode === 'none') return false;
-  if (sym === 'H₂O' || sym === 'H⁺' || sym === 'OH⁻') return true;
+  if (sym === 'H₂O') return true; // 溶剂：只要环境不是无，水就是环境粒子
   return ambient.ions.some((ion) => ion.sym === sym);
 }
 
