@@ -556,6 +556,18 @@ document.querySelectorAll('#envBar button').forEach((b) => {
 const COULOMB = 225;    // 库仑力系数（调参用）
 const DIATOMIC = { 1: 'H₂', 7: 'N₂', 8: 'O₂', 9: 'F₂', 17: 'Cl₂' };
 
+// 原子团拆分温度表：准备区达到温度时原子团分解为组成离子（电荷守恒），同时抑制其再合成
+const SPLIT_TEMP = { 'CO₃²⁻': 1500, 'NO₃⁻': 3000, 'SO₄²⁻': 6000, 'OH⁻': 10000 };
+const SPLITS = {
+  'CO₃²⁻': { P: 6, q: 4, m: 12, sym: 'C⁴⁺', os: 3 },
+  'NO₃⁻': { P: 7, q: 5, m: 14, sym: 'N⁵⁺', os: 3 },
+  'SO₄²⁻': { P: 16, q: 6, m: 32, sym: 'S⁶⁺', os: 4 },
+  'OH⁻': { P: 1, q: 1, m: 1, sym: 'H⁺', os: 1 },
+};
+function splitting(sym, zone) {
+  return zone === 'dock' && dockTemp >= (SPLIT_TEMP[sym] || Infinity);
+}
+
 function applyPhysics() {
   launchFromQueue(); // 发射队列逐个出
   const table = state.particles.filter((p) => p.zone === 'table');
@@ -636,6 +648,22 @@ function applyPhysics() {
         color: '#cfd8dc', gas: true, alpha: 0.7, dead: false, zone: 'dock',
       });
       log('高温分解：Na₂CO₃ → Na₂O + CO₂↑');
+    }
+    // 原子团拆分：准备区温度足够高时，原子团分解为组成离子（电荷守恒）
+    const sp = SPLITS[p.sym];
+    if (sp && dockTemp >= sp.at) {
+      const old = p.sym;
+      p.P = sp.P; p.q = sp.q; p.m = sp.m; p.r = ballRadius(sp.m);
+      p.sym = sp.sym; p.color = speciesColor(sp.P);
+      for (let i = 0; i < sp.os; i++) {
+        state.particles.push({
+          x: p.x + (Math.random() - 0.5) * p.r * 2, y: p.y + (Math.random() - 0.5) * p.r * 2,
+          vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2,
+          P: 8, q: -2, m: 16, r: ballRadius(16), sym: speciesSymbol(8, -2),
+          color: speciesColor(8), gas: false, alpha: 1, dead: false, zone: 'dock',
+        });
+      }
+      log(`高温拆分：${old} → ${p.sym} + ${sp.os}O²⁻`);
     }
     // 准备区内无物质损失：粒子不会自然消亡
     const lo = DOCK.x + p.r, hiX = DOCK.x + DOCK.w - p.r;
@@ -779,8 +807,9 @@ function reactCore(a, b) {
     log('反应：NiCo⁻ + H⁺ → HNiCo↑（虚构气体）');
     return;
   }
-  // H⁺ + O²⁻ → OH⁻（不直接生成 H₂O）
-  if ((isIon(a, 1, 1) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 1, 1))) {
+  // H⁺ + O²⁻ → OH⁻（不直接生成 H₂O；高温拆分时抑制合成）
+  if (!splitting('OH⁻', a.zone) &&
+      ((isIon(a, 1, 1) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 1, 1)))) {
     fuse(a, b, { sym: 'OH⁻', m: 17, q: -1, color: '#4fc3f7' });
     log('反应：H⁺ + O²⁻ → OH⁻');
     return;
@@ -792,8 +821,9 @@ function reactCore(a, b) {
     return;
   }
   // NaCl、Na₂CO₃ 等可溶盐：离子保持离子形式，不生成分子（见下方难溶物规则）
-  // C⁴⁺ + 3O²⁻ → CO₃²⁻（碰撞一对 O²⁻，还需附近再找齐 2 个 O²⁻）
-  if ((isIon(a, 6, 4) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 6, 4))) {
+  // C⁴⁺ + 3O²⁻ → CO₃²⁻（碰撞一对 O²⁻，还需附近再找齐 2 个 O²⁻；高温拆分时抑制合成）
+  if (!splitting('CO₃²⁻', a.zone) &&
+      ((isIon(a, 6, 4) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 6, 4)))) {
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     const extras = state.particles.filter((p) =>
       p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
@@ -823,8 +853,9 @@ function reactCore(a, b) {
       return;
     }
   }
-  // S⁶⁺ + 4O²⁻ → SO₄²⁻（碰撞一对 O²⁻，还需附近再找齐 3 个 O²⁻）
-  if ((isIon(a, 16, 6) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 16, 6))) {
+  // S⁶⁺ + 4O²⁻ → SO₄²⁻（碰撞一对 O²⁻，还需附近再找齐 3 个 O²⁻；高温拆分时抑制合成）
+  if (!splitting('SO₄²⁻', a.zone) &&
+      ((isIon(a, 16, 6) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 16, 6)))) {
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     const extras = state.particles.filter((p) =>
       p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
@@ -836,8 +867,9 @@ function reactCore(a, b) {
     }
     return;
   }
-  // N⁵⁺ + 3O²⁻ → NO₃⁻（碰撞一对 O²⁻，还需附近再找齐 2 个 O²⁻）
-  if ((isIon(a, 7, 5) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 7, 5))) {
+  // N⁵⁺ + 3O²⁻ → NO₃⁻（碰撞一对 O²⁻，还需附近再找齐 2 个 O²⁻；高温拆分时抑制合成）
+  if (!splitting('NO₃⁻', a.zone) &&
+      ((isIon(a, 7, 5) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 7, 5)))) {
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     const extras = state.particles.filter((p) =>
       p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
