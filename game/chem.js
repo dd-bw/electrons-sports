@@ -73,8 +73,8 @@
     if (!Number.isInteger(E) || E < 0 || E > 130) return null;
     // 0 电子只有 H⁺（质子）可行，其他元素至少保留 1 个电子
     if (E === 0 && P !== 1) return null;
-    // 电荷正负由电子数决定，量级不超过 ±4（如 Cl⁺、Na⁺、O²⁻ 均可用）
-    if (Math.abs(P - E) > 4) return null;
+    // 电荷正负由电子数决定，量级不超过 ±6（如 S⁶⁺、N⁵⁺、Cl⁺、O²⁻ 均可用）
+    if (Math.abs(P - E) > 6) return null;
     return P - E;
   }
 

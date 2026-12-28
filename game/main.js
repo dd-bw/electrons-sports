@@ -823,6 +823,32 @@ function reactCore(a, b) {
       return;
     }
   }
+  // S⁶⁺ + 4O²⁻ → SO₄²⁻（碰撞一对 O²⁻，还需附近再找齐 3 个 O²⁻）
+  if ((isIon(a, 16, 6) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 16, 6))) {
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const extras = state.particles.filter((p) =>
+      p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
+      Math.hypot(p.x - mx, p.y - my) < 130);
+    if (extras.length >= 3) {
+      fuse(a, b, { sym: 'SO₄²⁻', m: 96, q: -2, color: '#e8f0f8' });
+      extras[0].dead = true; extras[1].dead = true; extras[2].dead = true;
+      log('反应：S⁶⁺ + 4O²⁻ → SO₄²⁻');
+    }
+    return;
+  }
+  // N⁵⁺ + 3O²⁻ → NO₃⁻（碰撞一对 O²⁻，还需附近再找齐 2 个 O²⁻）
+  if ((isIon(a, 7, 5) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 7, 5))) {
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const extras = state.particles.filter((p) =>
+      p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
+      Math.hypot(p.x - mx, p.y - my) < 130);
+    if (extras.length >= 2) {
+      fuse(a, b, { sym: 'NO₃⁻', m: 62, q: -1, color: '#c8e6c9' });
+      extras[0].dead = true; extras[1].dead = true;
+      log('反应：N⁵⁺ + 3O²⁻ → NO₃⁻');
+    }
+    return;
+  }
   // 弱酸：2H⁺ + CO₃²⁻ → H₂CO₃（弱酸，分子形式；不稳定，遇热分解为 H₂O + CO₂↑）
   if ((isIon(a, 1, 1) && b.sym === 'CO₃²⁻') || (isIon(b, 1, 1) && a.sym === 'CO₃²⁻')) {
     const extra = findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 1, 1),
@@ -855,7 +881,7 @@ function react(a, b) {
 }
 
 function makeGas(p, sym, m) {
-  p.gas = true; p.sym = sym; p.vx *= 0.3; p.vy = -1;
+  p.gas = true; p.sym = sym; p.q = 0; p.vx *= 0.3; p.vy = -1;
   if (m !== undefined) { p.m = m; p.r = ballRadius(m); }
 }
 
