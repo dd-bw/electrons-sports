@@ -422,6 +422,13 @@ function setEnvironment(mode) {
   log('环境切换：' + (mode === 'none' ? '无' : (mode === 'water' ? '水' : ambient.name + ' 溶液')));
 }
 
+// 出生检测：当前环境下属于环境组分（H₂O/H⁺/OH⁻/溶液离子）的物质不应以实体粒子存在
+function isAmbientSpecies(sym) {
+  if (envMode === 'none') return false;
+  if (sym === 'H₂O' || sym === 'H⁺' || sym === 'OH⁻') return true;
+  return ambient.ions.some((ion) => ion.sym === sym);
+}
+
 // 在粒子附近生成一个新粒子并返回
 function spawnParticleNear(p, opts) {
   const ang = Math.random() * Math.PI * 2;
@@ -436,6 +443,8 @@ function spawnParticleNear(p, opts) {
     gas: !!opts.gas, alpha: 1, dead: false, zone: 'table',
   };
   if (np.gas) { np.vx *= 0.3; np.vy = -1; }
+  // 表区内诞生的环境组分（溶剂/溶解离子）即生即除，不以实体粒子存在
+  if (p.zone === 'table' && isAmbientSpecies(np.sym)) return null;
   state.particles.push(np);
   return np;
 }
