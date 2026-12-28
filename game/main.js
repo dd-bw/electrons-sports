@@ -81,6 +81,8 @@ function launchFromQueue() {
     const l = Math.hypot(vx, vy) || 1;
     p.vx = vx / l * 5; p.vy = vy / l * 5;
     launchQueue.shift();
+    // 新粒子出现在表区：与环境粒子试探反应，环境组分即生即除
+    checkAmbientReactions(p);
     log(`已发射 ${p.sym} 到主圆`);
   }
 }
@@ -443,10 +445,39 @@ function spawnParticleNear(p, opts) {
     gas: !!opts.gas, alpha: 1, dead: false, zone: 'table',
   };
   if (np.gas) { np.vx *= 0.3; np.vy = -1; }
-  // 表区内诞生的环境组分（溶剂/溶解离子）即生即除，不以实体粒子存在
-  if (p.zone === 'table' && isAmbientSpecies(np.sym)) return null;
   state.particles.push(np);
+  if (p.zone === 'table') checkAmbientReactions(np);
   return np;
+}
+
+// 新粒子出现即刷新：先与当前环境的环境粒子逐一试探反应（如 BaCl₂ 溶液中
+// SO₄²⁻ → BaSO₄↓），产物出现后继续检测；最后仍属于环境组分的即生即除
+function checkAmbientReactions(np) {
+  if (envMode === 'none' || np.zone !== 'table' || np.dead) return;
+  const mark = (p) => p.sym + '|' + p.q;
+  for (let pass = 0; pass < 6; pass++) {
+    let reacted = false;
+    for (const ion of ambient.ions) {
+      const probe = {
+        x: np.x + (Math.random() - 0.5) * np.r, y: np.y + (Math.random() - 0.5) * np.r,
+        vx: 0, vy: 0, P: ion.P, q: ion.q, m: ion.m,
+        r: ballRadius(ion.m),
+        sym: ion.sym || speciesSymbol(ion.P, ion.q),
+        color: ion.sym ? '#dbe4ec' : speciesColor(ion.P),
+        gas: false, alpha: 1, dead: false, zone: 'table',
+      };
+      const before = mark(np) + mark(probe);
+      react(np, probe);
+      if (mark(np) + mark(probe) !== before) {
+        reacted = true; // 发生了反应：环境粒子被消耗/转化，产物进入下一轮检测
+        break;
+      }
+      probe.dead = true; // 未反应：环境离子不以实体粒子存在
+    }
+    if (!reacted) break;
+  }
+  // 产物本身仍是环境组分（如生成的 H₂O），即生即除
+  if (!np.dead && isAmbientSpecies(np.sym)) np.dead = true;
 }
 
 // 环境即时反应：能与环境粒子反应的，在周围出现对应粒子并立刻反应
