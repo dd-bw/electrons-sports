@@ -155,6 +155,8 @@ const electronTotal = document.getElementById('electronTotal');
 const logEl = document.getElementById('log');
 
 function log(msg) {
+  // 诊断：每条日志（含每个反应的方程式/离子式）同步输出到控制台
+  console.log(msg);
   const div = document.createElement('div');
   div.textContent = msg;
   logEl.prepend(div);
