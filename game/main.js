@@ -692,7 +692,7 @@ function findNearby(pred, x, y) {
 function reactCore(a, b) {
   // 同种中性原子 → 双原子气体
   if (a.q === 0 && b.q === 0 && a.P === b.P && DIATOMIC[a.P]) {
-    makeGas(a, DIATOMIC[a.P]);
+    makeGas(a, DIATOMIC[a.P], a.m * 2);
     b.dead = true;
     log(`反应：2${a.sym} → ${DIATOMIC[a.P]}↑`);
     return;
@@ -707,9 +707,16 @@ function reactCore(a, b) {
     return;
   }
   // 氧化还原：电子得失按显示电荷推算（阳离子得到其电荷数的电子还原为原子）
+  // 特例：H⁺ 被活泼金属还原直接得到 H₂↑ 气体（金属 + 酸 → 盐 + 氢气）
   if (a.q === 0 && b.q > 0 && activityOf(a.P) > activityOf(b.P) && activityOf(b.P) >= 0) {
     const t = b.q;
     const red = a.sym, ox = b.sym;
+    if (b.P === 1) {
+      a.q += t; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+      makeGas(b, 'H₂');
+      log(`反应：${red} + ${ox} → ${a.sym} + H₂↑`);
+      return;
+    }
     a.q += t; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
     b.q -= t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
     log(`反应：${red} + ${ox} → ${a.sym} + ${b.sym}（转移 ${t} 个电子）`);
@@ -718,8 +725,14 @@ function reactCore(a, b) {
   if (b.q === 0 && a.q > 0 && activityOf(b.P) > activityOf(a.P) && activityOf(a.P) >= 0) {
     const t = a.q;
     const red = b.sym, ox = a.sym;
-    b.q += t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+    if (a.P === 1) {
+      b.q += t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+      makeGas(a, 'H₂');
+      log(`反应：${red} + ${ox} → ${b.sym} + H₂↑`);
+      return;
+    }
     a.q -= t; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+    b.q += t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
     log(`反应：${red} + ${ox} → ${b.sym} + ${a.sym}（转移 ${t} 个电子）`);
     return;
   }
@@ -728,7 +741,7 @@ function reactCore(a, b) {
       (b.P === 6 && b.q === 0 && a.gas && a.sym === 'O₂')) {
     const fuel = a.P === 6 ? a : b;
     const ox = a.P === 6 ? b : a;
-    makeGas(fuel, 'CO₂');
+    makeGas(fuel, 'CO₂', 44);
     ox.dead = true;
     log('反应：C + O₂ → CO₂↑');
     return;
@@ -841,8 +854,9 @@ function react(a, b) {
   }
 }
 
-function makeGas(p, sym) {
+function makeGas(p, sym, m) {
   p.gas = true; p.sym = sym; p.vx *= 0.3; p.vy = -1;
+  if (m !== undefined) { p.m = m; p.r = ballRadius(m); }
 }
 
 // 融合：产物质量/尺寸/电荷按产物表统一，不随碰撞顺序变化
