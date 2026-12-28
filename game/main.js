@@ -419,6 +419,8 @@ function setEnvironment(mode) {
   if (envMode !== 'none') gone.add('H₂O'); // 溶剂水：环境非无时属于环境粒子
   ambient.ions.forEach((ion) => gone.add(ion.sym));
   state.particles = state.particles.filter((p) => p.zone === 'dock' || !gone.has(p.sym));
+  // 环境改变：刷新所有表区粒子的环境判定（与环境粒子试探反应、去除环境组分）
+  state.particles.filter((p) => p.zone === 'table' && !p.fading).forEach((p) => checkAmbientReactions(p));
   document.querySelectorAll('#envBar button').forEach((b) => {
     b.classList.toggle('active', b.dataset.env === mode);
   });
@@ -687,7 +689,7 @@ function findNearby(pred, x, y) {
   return state.particles.find((p) => pred(p) && Math.hypot(p.x - x, p.y - y) < 130);
 }
 
-function react(a, b) {
+function reactCore(a, b) {
   // 同种中性原子 → 双原子气体
   if (a.q === 0 && b.q === 0 && a.P === b.P && DIATOMIC[a.P]) {
     makeGas(a, DIATOMIC[a.P]);
@@ -820,6 +822,23 @@ function react(a, b) {
     return;
   }
   // 其余碰撞不反应：只有电子得失、生成水/气体/沉淀/弱酸弱碱才反应
+}
+
+// 反应发生后刷新环境粒子判定：产物重检（递归限深）
+let ambientRefreshDepth = 0;
+function react(a, b) {
+  const mark = (p) => p.sym + '|' + p.q + (p.dead ? '!dead' : '');
+  const before = mark(a) + mark(b);
+  reactCore(a, b);
+  if (mark(a) + mark(b) !== before) {
+    if (ambientRefreshDepth < 3) {
+      ambientRefreshDepth++;
+      for (const p of [a, b]) {
+        if (!p.dead && p.zone === 'table') checkAmbientReactions(p);
+      }
+      ambientRefreshDepth--;
+    }
+  }
 }
 
 function makeGas(p, sym) {
