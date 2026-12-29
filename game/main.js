@@ -1,17 +1,17 @@
 // 游戏主逻辑：台面、玩家炮台、电子式输入、粒子物理与反应
-const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig, massOf, activityOf, toSuperscript } = Chem;
+const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpecies, speciesSymbol, speciesColor, formatConfig, massOf, allowedCharges, activityOf, toSuperscript } = Chem;
 
 // ---------- 基本状态 ----------
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const CX = 300, CY = 300; // table 左/上边距 10px + 半径 290
-// 圆形盘面半径
-const TABLE_R = 290;
+const CX = 445, CY = 445; // 地图 1.5 倍：主圆左上角仍在画布 (10,10)，屏幕位置不变
+// 圆形盘面半径（1.5 倍）
+const TABLE_R = 435;
 
 // 玩家右侧的准备区（外框 + 内框），纵向压缩上抬，下沿不与创造区重叠
-const DOCK = { x: 660, y: 60, w: 570, h: 340 };
-const LAUNCH = { x: 675, y: 75, w: 300, h: 60 };
+const DOCK = { x: 990, y: 90, w: 855, h: 510 };
+const LAUNCH = { x: 1013, y: 113, w: 450, h: 90 };
 let dragging = null;
 
 // 全部发射：准备区粒子逐个入队，从炮台前侧固定点按有空位先后射出
@@ -87,9 +87,9 @@ function launchFromQueue() {
   }
 }
 
-// 粒子球半径：按相对原子质量（体积近似随质量增大）变化，中等元素直径约 80px
+// 粒子球半径：按相对原子质量变化；地图 1.5 倍后球整体等比缩小（×2/3）
 function ballRadius(m) {
-  return Math.max(12, Math.min(60, Math.cbrt(m) * 13));
+  return Math.max(8, Math.min(40, Math.cbrt(m) * 13 * 2 / 3));
 }
 
 // ---------- 物种表：每种物质一个 id（=显示符号），记录分子/离子性质 ----------
@@ -102,6 +102,13 @@ function defSp(id, P, m, q, color, kind, img) {
 // 元素中性原子（1..118）
 for (let P = 1; P <= 118; P++) {
   defSp(speciesSymbol(P, 0), P, massOf(P), 0, speciesColor(P), 'atom');
+}
+// 单原子离子（现实中可稳定存在的价态）
+for (let P = 1; P <= 118; P++) {
+  for (const q of allowedCharges(P)) {
+    if (q === 0) continue;
+    defSp(speciesSymbol(P, q), P, massOf(P), q, speciesColor(P), 'ion');
+  }
 }
 // 离子、分子、沉淀、气体
 defSp('H⁺', 1, 1, 1, speciesColor(1), 'ion');
@@ -489,24 +496,36 @@ function isAmbientSpecies(sym) {
   return ambient.ions.some((ion) => ion.sym === sym);
 }
 
-// 在粒子附近生成一个新粒子并返回
-function spawnParticleNear(p, opts) {
+// 在粒子附近按物种 id 生成一个新粒子并返回
+function spawnParticleNear(p, spId) {
+  const d = SPECIES[spId] || { P: 1, q: 0, m: 17, color: '#dbe4ec', kind: 'molecule' };
   const ang = Math.random() * Math.PI * 2;
   const np = {
     x: p.x + Math.cos(ang) * (p.r + 14),
     y: p.y + Math.sin(ang) * (p.r + 14),
     vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 2,
-    P: opts.P || 1, q: opts.q || 0, m: opts.m || 17,
-    r: ballRadius(opts.m || 17),
-    sym: opts.sym || speciesSymbol(opts.P || 1, opts.q || 0),
-    sp: opts.sp || opts.sym || speciesSymbol(opts.P || 1, opts.q || 0),
-    color: opts.color || '#dbe4ec',
-    gas: !!opts.gas, alpha: 1, dead: false, zone: 'table',
+    P: d.P, q: d.q, m: d.m,
+    r: ballRadius(d.m),
+    sp: d.id, sym: d.id, color: d.color, kind: d.kind || 'molecule',
+    img: !!d.img, gas: d.kind === 'gas',
+    alpha: 1, dead: false, zone: 'table',
   };
   if (np.gas) { np.vx *= 0.3; np.vy = -1; }
   state.particles.push(np);
   if (p.zone === 'table') checkAmbientReactions(np);
   return np;
+}
+
+// 把球 p 转变为物种 spId（物质性质取自物种表；位置/速度保持）
+function makeSp(p, spId) {
+  const d = SPECIES[spId];
+  p.sp = spId; p.sym = spId;
+  if (d) {
+    p.q = d.q; p.m = d.m; p.r = ballRadius(d.m);
+    p.color = d.color; p.kind = d.kind; p.img = !!d.img; p.gas = d.kind === 'gas';
+    if (p.gas) { p.vx *= 0.3; p.vy = -1; }
+  }
+  return p;
 }
 
 // 试探判断：两球按当前规则是否会发生反应（与 reactCore 规则一一对应，只判不执行）
@@ -572,6 +591,12 @@ function wouldReact(a, b) {
   // 弱酸
   if ((isIon(a, 1, 1) && b.sym === 'CO₃²⁻') || (isIon(b, 1, 1) && a.sym === 'CO₃²⁻')) {
     if (findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 1, 1),
+      (a.x + b.x) / 2, (a.y + b.y) / 2)) return true;
+  }
+  // 碳酸盐沉淀酸溶（沉淀反应的逆反应）
+  const CARBONATES = ['CaCO₃', 'BaCO₃'];
+  if ((CARBONATES.includes(a.sp) && b.sp === 'H⁺') || (CARBONATES.includes(b.sp) && a.sp === 'H⁺')) {
+    if (findNearby((p) => p !== a && p !== b && !p.dead && p.sp === 'H⁺',
       (a.x + b.x) / 2, (a.y + b.y) / 2)) return true;
   }
   return false;
@@ -668,8 +693,8 @@ function ambientReact(p) {
     if (p.q === 0 && [3, 11, 19, 20].includes(p.P)) {
       const old = p.sym;
       p.q = 1; p.sym = speciesSymbol(p.P, 1); p.color = speciesColor(p.P);
-      spawnParticleNear(p, { sym: 'OH⁻', color: '#4fc3f7', q: -1, m: 17, P: 8 });
-      spawnParticleNear(p, { sym: 'H₂', color: '#dbe4ec', gas: true, m: 2, P: 1, q: 0 });
+      spawnParticleNear(p, 'OH⁻');
+      spawnParticleNear(p, 'H₂');
       log(`水环境：${old} + H₂O → ${p.sym} + OH⁻ + H₂↑`);
     }
   } else if (envMode === 'salt') {
@@ -692,22 +717,22 @@ function ambientReact(p) {
     const hasH = ambientHas('H⁺'), hasOH = ambientHas('OH⁻');
     // 碱：H⁺ 与溶液中的 OH⁻ 立即中和
     if (hasOH && p.P === 1 && p.q === 1) {
-      spawnParticleNear(p, { sym: 'OH⁻', color: '#4fc3f7', q: -1, m: 17, P: 8 });
+      spawnParticleNear(p, 'OH⁻');
       return; // 靠近后由通用规则生成 H₂O
     }
     // 酸：活泼金属 + H⁺ → 盐离子 + H₂
     if (hasH && p.q === 0 && activityOf(p.P) > 6) {
-      spawnParticleNear(p, { sym: 'H⁺', color: '#ef5350', q: 1, m: 1, P: 1 });
+      spawnParticleNear(p, 'H⁺');
       const old = p.sym;
       p.q = 1; p.sym = speciesSymbol(p.P, 1); p.color = speciesColor(p.P);
-      spawnParticleNear(p, { sym: 'H₂', color: '#dbe4ec', gas: true, m: 2, P: 1, q: 0 });
+      spawnParticleNear(p, 'H₂');
       log(`酸环境：${old} + H⁺ → ${p.sym} + H₂↑`);
       return;
     }
     // 碳酸根遇酸 → H₂O + CO₂↑
     if (hasH && p.sym === 'CO₃²⁻') {
-      spawnParticleNear(p, { sym: 'H₂O', color: '#dbe4ec', q: 0, m: 18, P: 1 });
-      const np = spawnParticleNear(p, { sym: 'CO₂', color: '#cfd8dc', gas: true, m: 44, P: 6, q: 0 });
+      spawnParticleNear(p, 'H₂O');
+      const np = spawnParticleNear(p, 'CO₂');
       p.sym = 'H₂O'; p.color = '#4fc3f7'; p.q = 0; p.gas = false;
       log('酸环境：CO₃²⁻ + 2H⁺ → H₂O + CO₂↑');
       void np;
@@ -968,7 +993,7 @@ function reactCore(a, b) {
     metal.q += 1; metal.sp = metal.sym = speciesSymbol(metal.P, metal.q); metal.color = speciesColor(metal.P);
     water.q = -1; water.sp = water.sym = 'OH⁻'; water.color = '#4fc3f7'; water.m = 17;
     water.r = ballRadius(17); water.P = 8;
-    spawnParticleNear(water, { sym: 'H₂', color: '#dbe4ec', gas: true, m: 2, P: 1, q: 0 });
+    spawnParticleNear(water, 'H₂');
     log(`反应：${old} + H₂O → ${metal.sym} + OH⁻ + H₂↑`);
     return;
   }
@@ -1077,6 +1102,22 @@ function reactCore(a, b) {
     }
     return;
   }
+  // 碳酸盐沉淀 + 2H⁺ → 金属离子 + H₂O + CO₂↑（酸溶，沉淀反应的逆反应）
+  const CARBONATES = ['CaCO₃', 'BaCO₃'];
+  const pptC = CARBONATES.includes(a.sp) ? a : (CARBONATES.includes(b.sp) ? b : null);
+  if (pptC && (a.sp === 'H⁺' || b.sp === 'H⁺')) {
+    const extra = findNearby((p) => p !== a && p !== b && !p.dead && p.sp === 'H⁺',
+      (a.x + b.x) / 2, (a.y + b.y) / 2);
+    if (extra) {
+      const old = pptC.sp;
+      makeSp(pptC, speciesSymbol(pptC.P, 2)); // → Ca²⁺/Ba²⁺
+      spawnParticleNear(pptC, 'H₂O');
+      spawnParticleNear(pptC, 'CO₂');
+      extra.dead = true;
+      log(`反应：${old} + 2H⁺ → ${pptC.sym} + H₂O + CO₂↑`);
+    }
+    return;
+  }
   // 其余碰撞不反应：只有电子得失、生成水/气体/沉淀/弱酸弱碱才反应
 }
 
@@ -1175,7 +1216,7 @@ function render() {
       const { x, y } = turretPos(i, n, side);
       const selected = mine && state.selected === side;
       ctx.beginPath();
-      ctx.arc(x, y, selected ? 12 : 9, 0, Math.PI * 2);
+      ctx.arc(x, y, selected ? 8 : 6, 0, Math.PI * 2);
       ctx.fillStyle = mine ? (selected ? '#ffd54f' : '#ef9a9a') : '#5c6f8f';
       ctx.fill();
       if (selected) {
@@ -1244,8 +1285,15 @@ function render() {
     ctx.fillStyle = p.color;
     ctx.fill();
     // 符号写在球的中间，字号随球大小调整，颜色按背景亮度自适应
-    const fs = Math.max(10, Math.round(p.r * 0.85));
+    // 保证字不会超出球的范围：按文字实测宽度自适应字号
+    let fs = Math.max(9, Math.round(p.r * 0.85));
     ctx.font = 'bold ' + fs + 'px sans-serif';
+    const maxW = p.r * 1.7;
+    const tw = ctx.measureText(p.sym).width;
+    if (tw > maxW && tw > 0) {
+      fs = Math.max(6, Math.floor(fs * maxW / tw));
+      ctx.font = 'bold ' + fs + 'px sans-serif';
+    }
     ctx.fillStyle = textColorOn(p.color);
     ctx.textAlign = 'center';
     ctx.fillText(p.sym, p.x, p.y + fs * 0.35);
@@ -1261,8 +1309,16 @@ function render() {
     ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     ctx.fillStyle = b.color;
     ctx.fill();
+    // 探针文字同样保证不出球范围
+    let pfs = Math.max(9, Math.round(b.r * 0.85));
+    ctx.font = 'bold ' + pfs + 'px sans-serif';
+    const pw = ctx.measureText(b.sym).width;
+    const pMaxW = b.r * 1.7;
+    if (pw > pMaxW && pw > 0) {
+      pfs = Math.max(6, Math.floor(pfs * pMaxW / pw));
+      ctx.font = 'bold ' + pfs + 'px sans-serif';
+    }
     ctx.fillStyle = textColorOn(b.color);
-    ctx.font = 'bold ' + Math.max(10, Math.round(b.r * 0.85)) + 'px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(b.sym, b.x, b.y + Math.max(10, Math.round(b.r * 0.85)) * 0.35);
     ctx.textAlign = 'start';
