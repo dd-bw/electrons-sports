@@ -546,7 +546,7 @@ function makeSp(p, spId) {
   const d = SPECIES[spId];
   p.sp = spId; p.sym = spId;
   if (d) {
-    p.q = d.q; p.m = d.m; p.r = ballRadius(d.m);
+    p.P = d.P; p.q = d.q; p.m = d.m; p.r = ballRadius(d.m);
     p.color = d.color; p.kind = d.kind; p.img = !!d.img; p.gas = d.kind === 'gas';
     if (p.gas) { p.vx *= 0.3; p.vy = -1; }
   }
@@ -1035,7 +1035,7 @@ function reactCore(a, b) {
   if (a.sym === 'NiCo' || b.sym === 'NiCo') {
     const nico = a.sym === 'NiCo' ? a : b;
     const other = nico === a ? b : a;
-    const canOxidize = (other.q === 0 && other.P !== 28 && other.P !== 27 && activityOf(other.P) >= 0) || other.q < 0;
+    const canOxidize = !other.gas && ((other.q === 0 && other.P !== 28 && other.P !== 27 && activityOf(other.P) >= 0) || other.q < 0);
     if (canOxidize) {
       other.q += 1; other.sp = other.sym = speciesSymbol(other.P, other.q); other.color = speciesColor(other.P);
       nico.q -= 1; nico.sp = nico.sym = 'NiCo⁻';
@@ -1201,18 +1201,19 @@ function makeGas(p, sym, m) {
   if (m !== undefined) { p.m = m; p.r = ballRadius(m); }
 }
 
-// 融合：产物质量/尺寸/电荷按产物表统一，不随碰撞顺序变化
+// 融合：产物质量/尺寸/电荷/元素序号按物种表统一，不随碰撞顺序变化
 function fuse(a, b, product) {
+  const d = SPECIES[product.sym] || product;
   a.sym = product.sym;
   a.sp = product.sym;
-  a.color = product.color;
-  a.q = product.q;
-  a.m = product.m;
+  a.P = d.P ?? a.P;
+  a.color = d.color ?? product.color;
+  a.q = d.q ?? product.q;
+  a.m = d.m ?? product.m;
   a.r = ballRadius(a.m);
-  a.kind = product.kind || 'molecule';
-  a.img = !!product.img;
-  a.gas = !!product.gas;
-  if (a.gas) a.vy = -1;
+  a.kind = d.kind ?? product.kind ?? 'molecule';
+  a.img = !!d.img;
+  a.gas = !!d.gas;
   a.vx = (a.vx + b.vx) / 2; a.vy = (a.vy + b.vy) / 2;
   b.dead = true;
 }
