@@ -92,6 +92,56 @@ function ballRadius(m) {
   return Math.max(12, Math.min(60, Math.cbrt(m) * 13));
 }
 
+// ---------- 物种表：每种物质一个 id（=显示符号），记录分子/离子性质 ----------
+// 球对象记录 sp（物种 id）+ 球体物理属性（x/y/v/m/r/zone），反应按物种 id 匹配
+const SPECIES = {};
+function defSp(id, P, m, q, color, kind, img) {
+  SPECIES[id] = { id, P, m, q, color, kind, img: !!img };
+  return SPECIES[id];
+}
+// 元素中性原子（1..118）
+for (let P = 1; P <= 118; P++) {
+  defSp(speciesSymbol(P, 0), P, massOf(P), 0, speciesColor(P), 'atom');
+}
+// 离子、分子、沉淀、气体
+defSp('H⁺', 1, 1, 1, speciesColor(1), 'ion');
+defSp('OH⁻', 8, 17, -1, '#4fc3f7', 'ion');
+defSp('O²⁻', 8, 16, -2, speciesColor(8), 'ion');
+defSp('H₂O', 1, 18, 0, '#4fc3f7', 'weak');
+defSp('H₂CO₃', 6, 62, 0, '#b3e5fc', 'weak');
+defSp('H₂', 1, 2, 0, '#dbe4ec', 'gas');
+defSp('O₂', 8, 32, 0, '#dbe4ec', 'gas');
+defSp('N₂', 7, 28, 0, '#dbe4ec', 'gas');
+defSp('F₂', 9, 38, 0, '#dbe4ec', 'gas');
+defSp('Cl₂', 17, 70, 0, '#dbe4ec', 'gas');
+defSp('CO₂', 6, 44, 0, '#cfd8dc', 'gas');
+defSp('CO₃²⁻', 6, 60, -2, '#c8d8e8', 'ion');
+defSp('NO₃⁻', 7, 62, -1, '#c8e6c9', 'ion');
+defSp('SO₄²⁻', 16, 96, -2, '#e8f0f8', 'ion');
+defSp('AgCl', 47, 143, 0, '#eceff1', 'ppt');
+defSp('PbCl₂', 82, 278, 0, '#e0e0e0', 'ppt');
+defSp('BaSO₄', 56, 233, 0, '#f5f5f5', 'ppt');
+defSp('CaSO₄', 20, 136, 0, '#eeeeee', 'ppt');
+defSp('CaCO₃', 20, 100, 0, '#e8e8e8', 'ppt');
+defSp('BaCO₃', 56, 197, 0, '#e8e8e8', 'ppt');
+defSp('Na₂O', 11, 62, 0, '#cfd8dc', 'solid');
+defSp('Na₂CO₃', 11, 106, 0, '#d9d9d9', 'solid');
+defSp('NiCo', 28, 118, 0, '#7ea6b8', 'atom', true);
+defSp('NiCo⁻', 28, 118, -1, '#7ea6b8', 'ion', true);
+defSp('HNiCo', 28, 119, 0, '#7ea6b8', 'gas', true);
+
+// 按物种 id 造一个球（物理属性由调用方赋值）
+function newBall(spId, x, y, zone) {
+  const d = SPECIES[spId] || SPECIES.H;
+  return {
+    x, y, vx: 0, vy: 0,
+    P: d.P, q: d.q, m: d.m, r: ballRadius(d.m),
+    sp: d.id, sym: d.id, color: d.color, kind: d.kind,
+    img: !!d.img, gas: d.kind === 'gas',
+    alpha: 1, dead: false, zone,
+  };
+}
+
 // 虚构元素球面图片（Node 测试环境无 Image）
 const IMG_FILES = { 'NiCo': 'NiCo.jpg', 'NiCo⁻': 'NiCo-.jpg', 'HNiCo': 'HNiCo.jpg' };
 const IMGS = {};
@@ -334,8 +384,10 @@ function createParticle() {
     x: px, y: py,
     vx: (Math.random() - 0.5) * 1.5, vy: (Math.random() - 0.5) * 1.5,
     P, q: charge, m: massOf(P),
+    sp: speciesSymbol(P, charge),
     sym: speciesSymbol(P, charge),
     color: speciesColor(P),
+    kind: charge === 0 ? 'atom' : 'ion',
     gas: false, alpha: 1, dead: false, zone: 'dock',
   };
   p.r = r;
@@ -395,6 +447,7 @@ function tileAmbient(ionDefs) {
       const m = def.m || 18;
       ions.push({
         sym: ambientIonSym(def),
+        sp: ambientIonSym(def),
         color: speciesColor(def.P),
         x, y,
         r: Math.max(40, Math.min(75, Math.cbrt(m) * 20)),
@@ -446,6 +499,7 @@ function spawnParticleNear(p, opts) {
     P: opts.P || 1, q: opts.q || 0, m: opts.m || 17,
     r: ballRadius(opts.m || 17),
     sym: opts.sym || speciesSymbol(opts.P || 1, opts.q || 0),
+    sp: opts.sp || opts.sym || speciesSymbol(opts.P || 1, opts.q || 0),
     color: opts.color || '#dbe4ec',
     gas: !!opts.gas, alpha: 1, dead: false, zone: 'table',
   };
@@ -748,8 +802,8 @@ function reactCore(a, b) {
       log(`反应：${red} + ${ox} → ${a.sym} + H₂↑`);
       return;
     }
-    a.q += t; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
-    b.q -= t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+    a.q += t; a.sp = a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+    b.q -= t; b.sp = b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
     log(`反应：${red} + ${ox} → ${a.sym} + ${b.sym}（转移 ${t} 个电子）`);
     return;
   }
@@ -757,12 +811,12 @@ function reactCore(a, b) {
     const t = a.q;
     const red = b.sym, ox = a.sym;
     if (a.P === 1) {
-      b.q += t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
+      b.q += t; b.sp = b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
       makeGas(a, 'H₂');
       log(`反应：${red} + ${ox} → ${b.sym} + H₂↑`);
       return;
     }
-    a.q -= t; a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
+    a.q -= t; a.sp = a.sym = speciesSymbol(a.P, a.q); a.color = speciesColor(a.P);
     b.q += t; b.sym = speciesSymbol(b.P, b.q); b.color = speciesColor(b.P);
     log(`反应：${red} + ${ox} → ${b.sym} + ${a.sym}（转移 ${t} 个电子）`);
     return;
@@ -783,8 +837,8 @@ function reactCore(a, b) {
     const metal = a.sym === 'H₂O' ? b : a;
     const water = metal === a ? b : a;
     const old = metal.sym;
-    metal.q += 1; metal.sym = speciesSymbol(metal.P, metal.q); metal.color = speciesColor(metal.P);
-    water.q = -1; water.sym = 'OH⁻'; water.color = '#4fc3f7'; water.m = 17;
+    metal.q += 1; metal.sp = metal.sym = speciesSymbol(metal.P, metal.q); metal.color = speciesColor(metal.P);
+    water.q = -1; water.sp = water.sym = 'OH⁻'; water.color = '#4fc3f7'; water.m = 17;
     water.r = ballRadius(17); water.P = 8;
     spawnParticleNear(water, { sym: 'H₂', color: '#dbe4ec', gas: true, m: 2, P: 1, q: 0 });
     log(`反应：${old} + H₂O → ${metal.sym} + OH⁻ + H₂↑`);
@@ -796,8 +850,8 @@ function reactCore(a, b) {
     const other = nico === a ? b : a;
     const canOxidize = (other.q === 0 && other.P !== 28 && other.P !== 27 && activityOf(other.P) >= 0) || other.q < 0;
     if (canOxidize) {
-      other.q += 1; other.sym = speciesSymbol(other.P, other.q); other.color = speciesColor(other.P);
-      nico.q -= 1; nico.sym = 'NiCo⁻';
+      other.q += 1; other.sp = other.sym = speciesSymbol(other.P, other.q); other.color = speciesColor(other.P);
+      nico.q -= 1; nico.sp = nico.sym = 'NiCo⁻';
       log(`氧化还原：${other.sym} 被氧化，NiCo → NiCo⁻`);
       return;
     }
@@ -916,17 +970,19 @@ function react(a, b) {
 }
 
 function makeGas(p, sym, m) {
-  p.gas = true; p.sym = sym; p.q = 0; p.vx *= 0.3; p.vy = -1;
+  p.gas = true; p.sp = sym; p.sym = sym; p.q = 0; p.vx *= 0.3; p.vy = -1;
   if (m !== undefined) { p.m = m; p.r = ballRadius(m); }
 }
 
 // 融合：产物质量/尺寸/电荷按产物表统一，不随碰撞顺序变化
 function fuse(a, b, product) {
   a.sym = product.sym;
+  a.sp = product.sym;
   a.color = product.color;
   a.q = product.q;
   a.m = product.m;
   a.r = ballRadius(a.m);
+  a.kind = product.kind || 'molecule';
   a.img = !!product.img;
   a.gas = !!product.gas;
   if (a.gas) a.vy = -1;
@@ -1102,7 +1158,7 @@ Net.connect('default', (msg) => {
       x: DOCK.x + 30 + Math.random() * (DOCK.w - 60),
       y: LAUNCH.y + LAUNCH.h + 20 + Math.random() * (DOCK.h - LAUNCH.h - 50),
       vx: 0, vy: 0,
-      P: d.P, q: d.q, m, r: ballRadius(m), sym: d.sym, color: d.color,
+      P: d.P, q: d.q, m, r: ballRadius(m), sym: d.sym, sp: d.sp || d.sym, color: d.color,
       gas: false, alpha: 1, dead: false, zone: 'dock',
     });
   }

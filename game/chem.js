@@ -206,6 +206,7 @@
     ORBIT_ORDER, SUB_CAPACITY, ELEMENTS,
     orbitCapacity, validOrbitCount, totalElectrons,
     validateSpecies, speciesSymbol, speciesColor,
+    massOf, allowedCharges,
     toSuperscript, formatConfig,
     MASS, massOf, ACTIVITY, activityOf,
   };
