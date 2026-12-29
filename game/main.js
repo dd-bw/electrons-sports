@@ -720,8 +720,9 @@ function findNearby(pred, x, y) {
 }
 
 function reactCore(a, b) {
-  // 同种中性原子 → 双原子气体
-  if (a.q === 0 && b.q === 0 && a.P === b.P && DIATOMIC[a.P]) {
+  // 同种中性裸原子 → 双原子气体（气体分子/其他分子不参与，避免 H₂+H₂ 反复触发）
+  if (a.q === 0 && b.q === 0 && a.P === b.P && !a.gas && !b.gas &&
+      a.sym === speciesSymbol(a.P, 0) && DIATOMIC[a.P]) {
     makeGas(a, DIATOMIC[a.P], a.m * 2);
     b.dead = true;
     log(`反应：2${a.sym} → ${DIATOMIC[a.P]}↑`);
