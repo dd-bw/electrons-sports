@@ -39,11 +39,3 @@ worker/     Cloudflare Worker 联机房间（Durable Object + WebSocket）
 test/       本地测试（git 忽略，不入库）
 server/     本地模拟 Cloudflare 服务器的 Python 脚本（git 忽略）
 ```
-
-## 本地开发
-
-```bash
-# 打开 game/index.html 即可本地试玩（单机）
-# 运行本地模拟服务器（模拟 Cloudflare 房间转发）：
-python server/server.py
-```
