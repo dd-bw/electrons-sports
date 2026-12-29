@@ -5,13 +5,13 @@ const { ORBIT_ORDER, orbitCapacity, validOrbitCount, totalElectrons, validateSpe
 const canvas = document.getElementById('table');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
-const CX = 445, CY = 445; // 地图 1.5 倍：主圆左上角仍在画布 (10,10)，屏幕位置不变
-// 圆形盘面半径（1.5 倍）
-const TABLE_R = 435;
+const CX = 300, CY = 300; // 主圆屏幕尺寸与位置同放大前（左/上边距 10px + 半径 290）
+// 圆形盘面半径
+const TABLE_R = 290;
 
 // 玩家右侧的准备区（外框 + 内框），纵向压缩上抬，下沿不与创造区重叠
-const DOCK = { x: 990, y: 90, w: 855, h: 510 };
-const LAUNCH = { x: 1013, y: 113, w: 450, h: 90 };
+const DOCK = { x: 660, y: 60, w: 570, h: 340 };
+const LAUNCH = { x: 675, y: 75, w: 300, h: 60 };
 let dragging = null;
 
 // 全部发射：准备区粒子逐个入队，从炮台前侧固定点按有空位先后射出

@@ -49,8 +49,8 @@ body {
 /* 发射区旁的加热按钮组（一排，上沿与主圆上沿对齐） */
 #heatGrid {
   position: absolute;
-  left: 990px;
-  top: 15px;
+  left: 660px;
+  top: 10px;
   display: grid;
   grid-template-columns: repeat(6, auto);
   gap: 4px;
@@ -71,8 +71,8 @@ body {
 /* 全部发射按钮：在温度按钮排下方 */
 #launchAllBtn {
   position: absolute;
-  left: 990px;
-  top: 69px;
+  left: 660px;
+  top: 46px;
   padding: 5px 12px;
   font-size: 13px;
   background: #1a2230;
@@ -98,9 +98,9 @@ body {
 /* 底部输入区：上沿固定（560），随换行向下延展，主圆下沿（690）处恰好占满 */
 #inputBar {
   position: absolute;
-  left: 990px;
-  top: 690px;
-  width: 855px;
+  left: 660px;
+  top: 460px;
+  width: 570px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
