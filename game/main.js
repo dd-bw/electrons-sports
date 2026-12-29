@@ -509,8 +509,75 @@ function spawnParticleNear(p, opts) {
   return np;
 }
 
-// 新粒子出现即刷新：先与当前环境的环境粒子逐一试探反应（如 BaCl₂ 溶液中
-// SO₄²⁻ → BaSO₄↓），产物出现后继续检测；最后仍属于环境组分的即生即除
+// 试探判断：两球按当前规则是否会发生反应（与 reactCore 规则一一对应，只判不执行）
+function wouldReact(a, b) {
+  // 同种中性裸原子 → 双原子气体
+  if (a.q === 0 && b.q === 0 && a.P === b.P && !a.gas && !b.gas &&
+      a.sym === speciesSymbol(a.P, 0) && DIATOMIC[a.P]) return true;
+  // Ni + Co → NiCo
+  if (a.q === 0 && b.q === 0 && ((a.P === 28 && b.P === 27) || (a.P === 27 && b.P === 28))) return true;
+  // 氧化还原（还原剂须为裸原子；含 H⁺ 特例）
+  if (a.q === 0 && b.q > 0 && a.sym === speciesSymbol(a.P, 0) &&
+      activityOf(a.P) > activityOf(b.P) && activityOf(b.P) >= 0) return true;
+  if (b.q === 0 && a.q > 0 && b.sym === speciesSymbol(b.P, 0) &&
+      activityOf(b.P) > activityOf(a.P) && activityOf(a.P) >= 0) return true;
+  // 燃烧
+  if ((a.P === 6 && a.q === 0 && b.gas && b.sym === 'O₂') ||
+      (b.P === 6 && b.q === 0 && a.gas && a.sym === 'O₂')) return true;
+  // 活泼金属 + 水
+  if ((a.sym === 'H₂O' && b.q === 0 && b.sym === speciesSymbol(b.P, 0) && activityOf(b.P) > 6) ||
+      (b.sym === 'H₂O' && a.q === 0 && a.sym === speciesSymbol(a.P, 0) && activityOf(a.P) > 6)) return true;
+  // NiCo 系
+  if (a.sym === 'NiCo' || b.sym === 'NiCo') {
+    const other = a.sym === 'NiCo' ? b : a;
+    if ((other.q === 0 && other.P !== 28 && other.P !== 27 && activityOf(other.P) >= 0) || other.q < 0) return true;
+  }
+  if ((a.sym === 'H⁺' && b.sym === 'NiCo⁻') || (b.sym === 'H⁺' && a.sym === 'NiCo⁻')) return true;
+  // OH⁻ 生成
+  if (!splitting('OH⁻', a.zone) &&
+      ((isIon(a, 1, 1) && isIon(b, 8, -2)) || (isIon(a, 8, -2) && isIon(b, 1, 1)))) return true;
+  // H₂O 生成
+  if ((isIon(a, 1, 1) && b.sym === 'OH⁻') || (isIon(b, 1, 1) && a.sym === 'OH⁻')) return true;
+  // 多原子离子合成
+  const POLY = [
+    { P: 6, q: 4, os: 3, sp: 'CO₃²⁻' },
+    { P: 16, q: 6, os: 4, sp: 'SO₄²⁻' },
+    { P: 7, q: 5, os: 3, sp: 'NO₃⁻' },
+  ];
+  for (const r of POLY) {
+    if (splitting(r.sp, a.zone)) continue;
+    const isCore = isIon(a, r.P, r.q) || isIon(b, r.P, r.q);
+    const isO = isIon(a, 8, -2) || isIon(b, 8, -2);
+    if (isCore && isO) {
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const extras = state.particles.filter((p) =>
+        p !== a && p !== b && !p.dead && isIon(p, 8, -2) &&
+        Math.hypot(p.x - mx, p.y - my) < 130);
+      if (extras.length >= r.os - 1) return true;
+    }
+  }
+  // 沉淀
+  const PRECIPITATES = [
+    { x: { P: 47, q: 1, sym: 'Ag⁺' }, y: { P: 17, q: -1, sym: 'Cl⁻' } },
+    { x: { P: 82, q: 2, sym: 'Pb²⁺' }, y: { P: 17, q: -1, sym: 'Cl⁻' } },
+    { x: { P: 56, q: 2, sym: 'Ba²⁺' }, y: { P: 16, q: -2, sym: 'SO₄²⁻' } },
+    { x: { P: 20, q: 2, sym: 'Ca²⁺' }, y: { P: 16, q: -2, sym: 'SO₄²⁻' } },
+    { x: { P: 20, q: 2, sym: 'Ca²⁺' }, y: { P: 8, q: -2, sym: 'CO₃²⁻' } },
+    { x: { P: 56, q: 2, sym: 'Ba²⁺' }, y: { P: 8, q: -2, sym: 'CO₃²⁻' } },
+  ];
+  for (const r of PRECIPITATES) {
+    const hit = (p, ion) => ion.sym ? p.sym === ion.sym : isIon(p, ion.P, ion.q);
+    if ((hit(a, r.x) && hit(b, r.y)) || (hit(a, r.y) && hit(b, r.x))) return true;
+  }
+  // 弱酸
+  if ((isIon(a, 1, 1) && b.sym === 'CO₃²⁻') || (isIon(b, 1, 1) && a.sym === 'CO₃²⁻')) {
+    if (findNearby((p) => p !== a && p !== b && !p.dead && isIon(p, 1, 1),
+      (a.x + b.x) / 2, (a.y + b.y) / 2)) return true;
+  }
+  return false;
+}
+
+// 新粒子出现即刷新：只有实际会反应的环境粒子才淡入；产物出现后继续检测；
 function checkAmbientReactions(np) {
   if (envMode === 'none' || np.zone !== 'table' || np.dead) return;
   const mark = (p) => p.sym + '|' + p.q;
@@ -546,7 +613,7 @@ function checkAmbientReactions(np) {
   if (envMode === 'none' || np.zone !== 'table' || np.dead) return;
   // 环境组分本体（如水环境中的 H₂O）：淡出消失
   if (isAmbientSpecies(np.sp)) { np.vanish = true; return; }
-  // 试探反应探针：每种环境离子只挂一个，淡入完成后与 np 反应
+  // 试探反应探针：每种环境离子只挂一个，且只有实际会反应的才淡入
   if (np.ambientChecked) return;
   np.ambientChecked = true;
   const seen = new Set();
@@ -556,7 +623,9 @@ function checkAmbientReactions(np) {
     seen.add(sym);
     const offX = (Math.random() - 0.5) * np.r * 2;
     const offY = (Math.random() - 0.5) * np.r * 2;
-    ambientProbes.push({ np, offX, offY, alpha: 0, state: 'in', ball: newBall(sym, np.x + offX, np.y + offY, 'table') });
+    const ball = newBall(sym, np.x + offX, np.y + offY, 'table');
+    if (!wouldReact(np, ball)) continue; // 不会反应的环境粒子不出现
+    ambientProbes.push({ np, offX, offY, alpha: 0, state: 'in', ball });
   }
 }
 
@@ -832,9 +901,10 @@ function reactCore(a, b) {
   // 同种中性裸原子 → 双原子气体（气体分子/其他分子不参与，避免 H₂+H₂ 反复触发）
   if (a.q === 0 && b.q === 0 && a.P === b.P && !a.gas && !b.gas &&
       a.sym === speciesSymbol(a.P, 0) && DIATOMIC[a.P]) {
+    const el = a.sym; // 日志要用反应前的原子符号（makeGas 会把 a 改成气体分子）
     makeGas(a, DIATOMIC[a.P], a.m * 2);
     b.dead = true;
-    log(`反应：2${a.sym} → ${DIATOMIC[a.P]}↑`);
+    log(`反应：2${el} → ${DIATOMIC[a.P]}↑`);
     return;
   }
   // Ni + Co → 虚构元素 NiCo（球面显示图片）
@@ -848,7 +918,9 @@ function reactCore(a, b) {
   }
   // 氧化还原：电子得失按显示电荷推算（阳离子得到其电荷数的电子还原为原子）
   // 特例：H⁺ 被活泼金属还原直接得到 H₂↑ 气体（金属 + 酸 → 盐 + 氢气）
-  if (a.q === 0 && b.q > 0 && activityOf(a.P) > activityOf(b.P) && activityOf(b.P) >= 0) {
+  // 还原剂必须是裸原子（堵住 H₂O 等中性分子被当成还原剂的漏洞）
+  if (a.q === 0 && b.q > 0 && a.sym === speciesSymbol(a.P, 0) &&
+      activityOf(a.P) > activityOf(b.P) && activityOf(b.P) >= 0) {
     const t = b.q;
     const red = a.sym, ox = b.sym;
     if (b.P === 1) {
@@ -862,7 +934,8 @@ function reactCore(a, b) {
     log(`反应：${red} + ${ox} → ${a.sym} + ${b.sym}（转移 ${t} 个电子）`);
     return;
   }
-  if (b.q === 0 && a.q > 0 && activityOf(b.P) > activityOf(a.P) && activityOf(a.P) >= 0) {
+  if (b.q === 0 && a.q > 0 && b.sym === speciesSymbol(b.P, 0) &&
+      activityOf(b.P) > activityOf(a.P) && activityOf(a.P) >= 0) {
     const t = a.q;
     const red = b.sym, ox = a.sym;
     if (a.P === 1) {
@@ -886,9 +959,9 @@ function reactCore(a, b) {
     log('反应：C + O₂ → CO₂↑');
     return;
   }
-  // 活泼金属 + 水 → 金属离子 + OH⁻ + H₂↑（电子得失：金属失 1 个电子）
-  if ((a.sym === 'H₂O' && b.q === 0 && activityOf(b.P) > 6) ||
-      (b.sym === 'H₂O' && a.q === 0 && activityOf(a.P) > 6)) {
+  // 活泼金属 + 水 → 金属离子 + OH⁻ + H₂↑（金属必须是裸原子；电子得失：金属失 1 个电子）
+  if ((a.sym === 'H₂O' && b.q === 0 && b.sym === speciesSymbol(b.P, 0) && activityOf(b.P) > 6) ||
+      (b.sym === 'H₂O' && a.q === 0 && a.sym === speciesSymbol(a.P, 0) && activityOf(a.P) > 6)) {
     const metal = a.sym === 'H₂O' ? b : a;
     const water = metal === a ? b : a;
     const old = metal.sym;
