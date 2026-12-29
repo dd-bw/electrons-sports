@@ -539,6 +539,55 @@ function checkAmbientReactions(np) {
   if (!np.dead && isAmbientSpecies(np.sym)) np.dead = true;
 }
 
+// 环境粒子探针：淡入→与新生粒子反应→（无反应则）淡出
+const ambientProbes = [];
+
+function checkAmbientReactions(np) {
+  if (envMode === 'none' || np.zone !== 'table' || np.dead) return;
+  // 环境组分本体（如水环境中的 H₂O）：淡出消失
+  if (isAmbientSpecies(np.sp)) { np.vanish = true; return; }
+  // 试探反应探针：每种环境离子只挂一个，淡入完成后与 np 反应
+  if (np.ambientChecked) return;
+  np.ambientChecked = true;
+  const seen = new Set();
+  for (const ion of ambient.ions) {
+    const sym = ion.sym || speciesSymbol(ion.P, ion.q);
+    if (seen.has(sym) || sym === np.sp) continue;
+    seen.add(sym);
+    const offX = (Math.random() - 0.5) * np.r * 2;
+    const offY = (Math.random() - 0.5) * np.r * 2;
+    ambientProbes.push({ np, offX, offY, alpha: 0, state: 'in', ball: newBall(sym, np.x + offX, np.y + offY, 'table') });
+  }
+}
+
+// 探针动画：淡入（in）→反应（test）→淡出（out）
+function updateAmbientProbes() {
+  for (let i = ambientProbes.length - 1; i >= 0; i--) {
+    const pr = ambientProbes[i];
+    const np = pr.np;
+    if (np.dead || np.zone !== 'table') { ambientProbes.splice(i, 1); continue; }
+    pr.ball.x = np.x + pr.offX;
+    pr.ball.y = np.y + pr.offY;
+    if (pr.state === 'in') {
+      pr.alpha += 0.08;
+      if (pr.alpha >= 1) { pr.alpha = 1; pr.state = 'test'; }
+    } else if (pr.state === 'test') {
+      pr.state = 'out';
+      const before = np.sp + '|' + np.q;
+      react(np, pr.ball);
+      if (np.dead || np.sp + '|' + np.q !== before) {
+        // 反应发生：环境粒子被消耗；其转化出的新物质（如 H₂↑、金属单质）保留为实体
+        if (!pr.ball.dead) state.particles.push(pr.ball);
+        ambientProbes.splice(i, 1);
+        continue;
+      }
+    } else { // out
+      pr.alpha -= 0.08;
+      if (pr.alpha <= 0) ambientProbes.splice(i, 1);
+    }
+  }
+}
+
 // 环境即时反应：能与环境粒子反应的，在周围出现对应粒子并立刻反应
 function ambientReact(p) {
   if (p.zone !== 'table' || p.fading) return;
@@ -626,6 +675,7 @@ function splitting(sym, zone) {
 
 function applyPhysics() {
   launchFromQueue(); // 发射队列逐个出
+  updateAmbientProbes(); // 环境粒子探针：淡入→反应→淡出
   const table = state.particles.filter((p) => p.zone === 'table');
   const dock = state.particles.filter((p) => p.zone === 'dock');
   const ps = table;
@@ -675,6 +725,11 @@ function applyPhysics() {
     p.x += p.vx; p.y += p.vy;
     if (p.gas) {
       p.vy -= 0.15; // 气体上浮并自然外扩；只有脱离边界（进入淡出）才消失
+    }
+    // 环境组分去除：淡出消失（不参与后续反应与物理）
+    if (p.vanish) {
+      p.alpha -= 0.06;
+      if (p.alpha <= 0) p.dead = true;
     }
     // 出边界：开始淡出并向下落下
     const d = Math.hypot(p.x - CX, p.y - CY);
@@ -1121,6 +1176,22 @@ function render() {
     ctx.fillStyle = textColorOn(p.color);
     ctx.textAlign = 'center';
     ctx.fillText(p.sym, p.x, p.y + fs * 0.35);
+    ctx.textAlign = 'start';
+    ctx.globalAlpha = 1;
+  }
+
+  // 环境粒子探针：淡入/淡出显示（不参与物理）
+  for (const pr of ambientProbes) {
+    const b = pr.ball;
+    ctx.globalAlpha = pr.alpha * 0.85;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = b.color;
+    ctx.fill();
+    ctx.fillStyle = textColorOn(b.color);
+    ctx.font = 'bold ' + Math.max(10, Math.round(b.r * 0.85)) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.sym, b.x, b.y + Math.max(10, Math.round(b.r * 0.85)) * 0.35);
     ctx.textAlign = 'start';
     ctx.globalAlpha = 1;
   }

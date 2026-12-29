@@ -102,7 +102,9 @@
     if (!Number.isInteger(E) || E < 0 || E > 130) return null;
     // 0 电子只有 H⁺（质子）可行，其他元素至少保留 1 个电子
     if (E === 0 && P !== 1) return null;
-    // 电荷必须是该元素现实中可较稳定存在的价态（如不可能有 -7 的 Na）
+    // 中性原子（电荷 0）任意元素均可构造
+    if (P - E === 0) return 0;
+    // 离子价态必须是该元素现实中可较稳定存在的（如不可能有 -7 的 Na）
     if (!allowedCharges(P).includes(P - E)) return null;
     return P - E;
   }
