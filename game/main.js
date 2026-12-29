@@ -1193,7 +1193,35 @@ function react(a, b) {
       }
       ambientRefreshDepth--;
     }
+    // 连续反应：产物与附近可反应的粒子立即继续反应
+    chainReactions(a);
+    chainReactions(b);
   }
+}
+
+// 连续反应：产物与附近（130px 内同区）可反应的粒子立即继续反应
+// 如 O²⁻+H⁺→OH⁻ 后，OH⁻ 再与附近 H⁺ → H₂O
+let chainDepth = 0;
+function chainReactions(p) {
+  if (chainDepth >= 5 || p.dead) return;
+  if (p.zone !== 'table' && p.zone !== 'dock') return;
+  chainDepth++;
+  try {
+    for (let i = 0; i < 10 && !p.dead; i++) {
+      const partner = state.particles.find((q) =>
+        q !== p && !q.dead && q.zone === p.zone &&
+        Math.hypot(q.x - p.x, q.y - p.y) < 130 && wouldReact(p, q));
+      if (!partner) break;
+      const before = p.sp + p.q + partner.sp + partner.q + (partner.dead ? '!' : '');
+      reactCore(p, partner);
+      // 无变化（不应发生）则终止，防死循环
+      if (p.sp + p.q + partner.sp + partner.q + (partner.dead ? '!' : '') === before) break;
+    }
+  } finally {
+    chainDepth--;
+  }
+  // 链式产物若属于环境组分或可与环境反应，交由环境检测处理
+  if (!p.dead && p.zone === 'table') checkAmbientReactions(p);
 }
 
 function makeGas(p, sym, m) {
