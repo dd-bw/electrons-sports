@@ -1,4 +1,7 @@
 // 联机客户端：通过 WebSocket 连接房间（Cloudflare Worker DO 或本地 server.py 模拟）
+// 联机开关：单机测试时置为 false——完全不建立 WebSocket、不发起请求，不消耗免费额度
+const NET_ENABLED = false;
+
 const Net = (() => {
   let ws = null;
   let connected = false;
@@ -12,6 +15,11 @@ const Net = (() => {
 
   function connect(room, handler) {
     onMessage = handler;
+    if (!NET_ENABLED) {
+      connected = false;
+      log('单机模式：联机已关闭（NET_ENABLED = false）');
+      return;
+    }
     tryConnect(room);
     // 断线重连
     reconnectTimer = setInterval(() => {
