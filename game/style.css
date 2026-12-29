@@ -71,10 +71,10 @@ body {
 /* 全部发射按钮：在温度按钮排下方 */
 #launchAllBtn {
   position: absolute;
-  left: 660px;
-  top: 46px;
-  padding: 5px 12px;
-  font-size: 13px;
+  left: 1060px;
+  top: 12px;
+  padding: 3px 8px;
+  font-size: 11px;
   background: #1a2230;
   color: #7cc4ff;
   border: 1px solid #7cc4ff;
@@ -82,8 +82,8 @@ body {
   cursor: pointer;
 }
 #heatGrid button {
-  padding: 3px 8px;
-  font-size: 12px;
+  padding: 2px 4px;
+  font-size: 11px;
   background: #1a2230;
   color: #ff8a65;
   border: 1px solid #ff8a65;

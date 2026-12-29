@@ -95,8 +95,8 @@ function ballRadius(m) {
 // ---------- 物种表：每种物质一个 id（=显示符号），记录分子/离子性质 ----------
 // 球对象记录 sp（物种 id）+ 球体物理属性（x/y/v/m/r/zone），反应按物种 id 匹配
 const SPECIES = {};
-function defSp(id, P, m, q, color, kind, img) {
-  SPECIES[id] = { id, P, m, q, color, kind, img: !!img };
+function defSp(id, P, m, q, color, kind, img, pts) {
+  SPECIES[id] = { id, P, m, q, color, kind, img: !!img, pts: pts || null };
   return SPECIES[id];
 }
 // 元素中性原子（1..118）
@@ -114,7 +114,7 @@ for (let P = 1; P <= 118; P++) {
 defSp('H⁺', 1, 1, 1, speciesColor(1), 'ion');
 defSp('OH⁻', 8, 17, -1, '#4fc3f7', 'ion');
 defSp('O²⁻', 8, 16, -2, speciesColor(8), 'ion');
-defSp('H₂O', 1, 18, 0, '#4fc3f7', 'weak');
+defSp('H₂O', 1, 18, 0, '#4fc3f7', 'weak', false, { mp: 0, bp: 100 });
 defSp('H₂CO₃', 6, 62, 0, '#b3e5fc', 'weak');
 defSp('H₂', 1, 2, 0, '#dbe4ec', 'gas');
 defSp('O₂', 8, 32, 0, '#dbe4ec', 'gas');
@@ -133,9 +133,33 @@ defSp('CaCO₃', 20, 100, 0, '#e8e8e8', 'ppt');
 defSp('BaCO₃', 56, 197, 0, '#e8e8e8', 'ppt');
 defSp('Na₂O', 11, 62, 0, '#cfd8dc', 'solid');
 defSp('Na₂CO₃', 11, 106, 0, '#d9d9d9', 'solid');
-defSp('NiCo', 28, 118, 0, '#7ea6b8', 'atom', true);
-defSp('NiCo⁻', 28, 118, -1, '#7ea6b8', 'ion', true);
+// 常见可溶盐固体（"无"环境中离子对碰撞生成；含水环境中电离拆成离子）
+defSp('NaCl', 11, 58, 0, '#eceff1', 'solid');
+defSp('KCl', 19, 74, 0, '#eceff1', 'solid');
+defSp('BaCl₂', 56, 208, 0, '#eceff1', 'solid');
+defSp('CaCl₂', 20, 111, 0, '#eceff1', 'solid');
+defSp('NaNO₃', 11, 85, 0, '#eceff1', 'solid');
+defSp('KNO₃', 19, 101, 0, '#eceff1', 'solid');
+defSp('Ba(NO₃)₂', 56, 261, 0, '#eceff1', 'solid');
+defSp('Ca(NO₃)₂', 20, 164, 0, '#eceff1', 'solid');
+defSp('NaOH', 11, 40, 0, '#eceff1', 'solid');
+defSp('Na₂SO₄', 11, 142, 0, '#eceff1', 'solid');
+// NiCo 系：HNiCo 恒为气体，NiCo/NiCo⁻ 恒为固体
+defSp('NiCo', 28, 118, 0, '#7ea6b8', 'atom', true, { mp: Infinity, bp: Infinity });
+defSp('NiCo⁻', 28, 118, -1, '#7ea6b8', 'ion', true, { mp: Infinity, bp: Infinity });
 defSp('HNiCo', 28, 119, 0, '#7ea6b8', 'gas', true);
+
+// 相态判定：气类恒为气；带相变点的按温度；沉淀/固体恒固；其余按液体
+function phaseOf(sp, temp) {
+  const d = SPECIES[sp];
+  if (!d) return 'l';
+  if (d.kind === 'gas') return 'g';
+  const pts = d.pts;
+  if (!pts) return (d.kind === 'solid' || d.kind === 'ppt') ? 's' : 'l';
+  if (temp < pts.mp) return 's';
+  if (temp < pts.bp) return 'l';
+  return 'g';
+}
 
 // 按物种 id 造一个球（物理属性由调用方赋值）
 function newBall(spId, x, y, zone) {
@@ -145,6 +169,7 @@ function newBall(spId, x, y, zone) {
     P: d.P, q: d.q, m: d.m, r: ballRadius(d.m),
     sp: d.id, sym: d.id, color: d.color, kind: d.kind,
     img: !!d.img, gas: d.kind === 'gas',
+    phase: phaseOf(d.id, 25),
     alpha: 1, dead: false, zone,
   };
 }
@@ -602,40 +627,38 @@ function wouldReact(a, b) {
   return false;
 }
 
-// 新粒子出现即刷新：只有实际会反应的环境粒子才淡入；产物出现后继续检测；
-function checkAmbientReactions(np) {
-  if (envMode === 'none' || np.zone !== 'table' || np.dead) return;
-  const mark = (p) => p.sym + '|' + p.q;
-  for (let pass = 0; pass < 6; pass++) {
-    let reacted = false;
-    for (const ion of ambient.ions) {
-      const probe = {
-        x: np.x + (Math.random() - 0.5) * np.r, y: np.y + (Math.random() - 0.5) * np.r,
-        vx: 0, vy: 0, P: ion.P, q: ion.q, m: ion.m,
-        r: ballRadius(ion.m),
-        sym: ion.sym || speciesSymbol(ion.P, ion.q),
-        color: ion.sym ? '#dbe4ec' : speciesColor(ion.P),
-        gas: false, alpha: 1, dead: false, zone: 'table',
-      };
-      const before = mark(np) + mark(probe);
-      react(np, probe);
-      if (mark(np) + mark(probe) !== before) {
-        reacted = true; // 发生了反应：环境粒子被消耗/转化，产物进入下一轮检测
-        break;
-      }
-      probe.dead = true; // 未反应：环境离子不以实体粒子存在
-    }
-    if (!reacted) break;
-  }
-  // 产物本身仍是环境组分（如生成的 H₂O），即生即除
-  if (!np.dead && isAmbientSpecies(np.sym)) np.dead = true;
-}
-
 // 环境粒子探针：淡入→与新生粒子反应→（无反应则）淡出
 const ambientProbes = [];
 
+// 可溶盐在含水环境中电离拆成离子（强电解质；不能拆的沉淀不管）
+const DISSOLVE = {
+  'NaCl': ['Na⁺', 'Cl⁻'],
+  'KCl': ['K⁺', 'Cl⁻'],
+  'BaCl₂': ['Ba²⁺', 'Cl⁻', 'Cl⁻'],
+  'CaCl₂': ['Ca²⁺', 'Cl⁻', 'Cl⁻'],
+  'NaNO₃': ['Na⁺', 'NO₃⁻'],
+  'KNO₃': ['K⁺', 'NO₃⁻'],
+  'Ba(NO₃)₂': ['Ba²⁺', 'NO₃⁻', 'NO₃⁻'],
+  'Ca(NO₃)₂': ['Ca²⁺', 'NO₃⁻', 'NO₃⁻'],
+  'NaOH': ['Na⁺', 'OH⁻'],
+  'Na₂CO₃': ['Na⁺', 'Na⁺', 'CO₃²⁻'],
+  'Na₂SO₄': ['Na⁺', 'Na⁺', 'SO₄²⁻'],
+};
+
 function checkAmbientReactions(np) {
   if (envMode === 'none' || np.zone !== 'table' || np.dead) return;
+  // 含水环境：可溶盐固体优先电离拆成离子（淡入；不能拆的沉淀不管）
+  if (DISSOLVE[np.sp]) {
+    const ions = DISSOLVE[np.sp];
+    ions.forEach((spId, i) => {
+      const b = newBall(spId, np.x + (i - ions.length / 2) * 16, np.y + (Math.random() - 0.5) * 14, 'table');
+      b.alpha = 0;
+      b.fadeIn = true;
+      state.particles.push(b);
+    });
+    np.dead = true;
+    return;
+  }
   // 环境组分本体（如水环境中的 H₂O）：淡出消失
   if (isAmbientSpecies(np.sp)) { np.vanish = true; return; }
   // 试探反应探针：每种环境离子只挂一个，且只有实际会反应的才淡入
@@ -820,6 +843,11 @@ function applyPhysics() {
     if (p.gas) {
       p.vy -= 0.15; // 气体上浮并自然外扩；只有脱离边界（进入淡出）才消失
     }
+    // 电离产物淡入
+    if (p.fadeIn) {
+      p.alpha += 0.08;
+      if (p.alpha >= 1) { p.alpha = 1; p.fadeIn = false; }
+    }
     // 环境组分去除：淡出消失（不参与后续反应与物理）
     if (p.vanish) {
       p.alpha -= 0.06;
@@ -869,6 +897,12 @@ function applyPhysics() {
         });
       }
       log(`高温拆分：${old} → ${p.sym} + ${sp.os}O²⁻`);
+    }
+    // 相态记录：随准备区温度变化（固/液/气），气态会上浮
+    const sd = SPECIES[p.sp];
+    if (sd && (sd.pts || sd.kind === 'gas')) {
+      p.phase = phaseOf(p.sp, dockTemp);
+      p.gas = p.phase === 'g';
     }
     // 准备区内无物质损失：粒子不会自然消亡
     const lo = DOCK.x + p.r, hiX = DOCK.x + DOCK.w - p.r;
@@ -1117,6 +1151,30 @@ function reactCore(a, b) {
       log(`反应：${old} + 2H⁺ → ${pptC.sym} + H₂O + CO₂↑`);
     }
     return;
+  }
+  // "无"环境：合适的离子对碰撞生成盐固体（不强行配对；含水环境中保持离子形式）
+  if (envMode === 'none') {
+    const SALTS = [
+      { a: 'Na⁺', b: 'Cl⁻', sp: 'NaCl' },
+      { a: 'K⁺', b: 'Cl⁻', sp: 'KCl' },
+      { a: 'Ba²⁺', b: 'Cl⁻', sp: 'BaCl₂' },
+      { a: 'Ca²⁺', b: 'Cl⁻', sp: 'CaCl₂' },
+      { a: 'Na⁺', b: 'NO₃⁻', sp: 'NaNO₃' },
+      { a: 'K⁺', b: 'NO₃⁻', sp: 'KNO₃' },
+      { a: 'Ba²⁺', b: 'NO₃⁻', sp: 'Ba(NO₃)₂' },
+      { a: 'Ca²⁺', b: 'NO₃⁻', sp: 'Ca(NO₃)₂' },
+      { a: 'Na⁺', b: 'OH⁻', sp: 'NaOH' },
+      { a: 'Na⁺', b: 'CO₃²⁻', sp: 'Na₂CO₃' },
+      { a: 'Na⁺', b: 'SO₄²⁻', sp: 'Na₂SO₄' },
+    ];
+    for (const r of SALTS) {
+      if ((a.sp === r.a && b.sp === r.b) || (a.sp === r.b && b.sp === r.a)) {
+        makeSp(a, r.sp);
+        b.dead = true;
+        log(`反应：${r.a} + ${r.b} → ${r.sp}↓`);
+        return;
+      }
+    }
   }
   // 其余碰撞不反应：只有电子得失、生成水/气体/沉淀/弱酸弱碱才反应
 }
