@@ -77,18 +77,19 @@ function enqueueLaunch(p) {
 function launchFromQueue() {
   while (launchQueue.length) {
     const p = launchQueue[0];
-    const fp = turretFrontPoint(p.r);
+    // 发射口改为炮台本身的位置（圆边上）
+    const tp = turretPos(state.myIndex, state.roomCount, state.selected);
     const occupied = state.particles.some((q) =>
-      q.zone === 'table' && q !== p && Math.hypot(q.x - fp.x, q.y - fp.y) < q.r + p.r + 2);
-    if (occupied) return; // 堆满则等待有空位
+      q.zone === 'table' && !q.fixed && q !== p && Math.hypot(q.x - tp.x, q.y - tp.y) < q.r + p.r + 2);
+    if (occupied) return; // 堆满则等待有空位（固定粒子不算占用：重叠期由发射保护处理）
     p.zone = 'table';
-    p.x = fp.x; p.y = fp.y;
-    const vx = CX - fp.x, vy = CY - fp.y;
+    p.x = tp.x; p.y = tp.y;
+    const vx = CX - tp.x, vy = CY - tp.y;
     const l = Math.hypot(vx, vy) || 1;
     p.vx = vx / l * 5; p.vy = vy / l * 5;
+    // 刚发射：与固定粒子重叠期间不碰撞/不反应/不减速/不边界消失
+    p.fresh = true;
     launchQueue.shift();
-    // 新粒子出现在表区：与环境粒子试探反应，环境组分即生即除
-    checkAmbientReactions(p);
     log(`已发射 ${p.sym} 到主圆`);
   }
 }
@@ -229,10 +230,47 @@ function turretFrontPoint(r) {
   return { x: pos.x + dx / l * d, y: pos.y + dy / l * d };
 }
 
+// 玩家边缘固定的小圈离子：亚铁离子×2、亚铜离子×2、+1 Cl 离子×2
+// 大小按相对质量比例（约为实际球的一半）；可反应，反应后产物解除固定
+const EDGE_DECO = [
+  { sym: 'Fe²⁺', color: '#97a0aa', m: 56 },
+  { sym: 'Fe²⁺', color: '#97a0aa', m: 56 },
+  { sym: 'Cu⁺', color: '#c67a44', m: 64 },
+  { sym: 'Cu⁺', color: '#c67a44', m: 64 },
+  { sym: 'Cl⁺', color: '#cadda0', m: 35 },
+  { sym: 'Cl⁺', color: '#cadda0', m: 35 },
+];
+// 按玩家人数在圆边生成固定离子（名单变化时重建）
+function syncFixedDeco(n) {
+  for (const p of state.particles) if (p.fixed) p.dead = true;
+  for (let i = 0; i < n; i++) {
+    const a = playerAngle(i, n);
+    for (let d = 0; d < EDGE_DECO.length; d++) {
+      const deco = EDGE_DECO[d];
+      const r = ballRadius(deco.m) * 0.45;
+      // 固定在玩家所在位置附近的圆边上
+      const spread = (d / (EDGE_DECO.length - 1) - 0.5) * 0.9;
+      const ang = a + spread;
+      const sd = SPECIES[deco.sym] || { P: 26, q: 2 };
+      state.particles.push({
+        x: CX + Math.cos(ang) * (TABLE_R - r - 3),
+        y: CY + Math.sin(ang) * (TABLE_R - r - 3),
+        vx: 0, vy: 0,
+        P: sd.P, q: sd.q, m: deco.m, r,
+        sp: deco.sym, sym: deco.sym, color: deco.color, kind: 'ion',
+        gas: false, phase: 's', fixed: true,
+        alpha: 1, dead: false, zone: 'table',
+      });
+    }
+  }
+}
+
 function updateRoster(count, myIndex) {
   state.roomCount = count;
   state.myIndex = myIndex;
+  syncFixedDeco(count); // 名单变化：重建圆边固定离子
 }
+syncFixedDeco(1); // 初始默认 1 名玩家（单机）
 
 // ---------- 输入：质子与电子式 ----------
 const protonCountEl = document.getElementById('protonCount');
@@ -809,6 +847,7 @@ function applyPhysics() {
     for (let j = i + 1; j < state.particles.length; j++) {
       const b = state.particles[j];
       if (a.zone !== b.zone) continue; // 主圆与发射区互不作用
+      if (a.fresh || b.fresh) continue; // 刚发射的粒子：不碰撞、不反应
       const dx = b.x - a.x, dy = b.y - a.y;
       const r2 = dx * dx + dy * dy + 100; // 软化
       const r = Math.sqrt(r2);
@@ -820,12 +859,25 @@ function applyPhysics() {
       b.vx += fx / b.m; b.vy += fy / b.m;
       // 球体碰撞：按质量弹性碰撞，并检查反应
       if (r < a.r + b.r) {
-        elasticCollide(a, b, r);
+        if (!a.fixed && !b.fixed) elasticCollide(a, b, r); // 固定粒子不动：只反应不碰撞
         react(a, b);
       }
     }
   }
   for (const p of ps) {
+    // 固定粒子：位置恒定，不参与运动/摩擦/边界消失（可参与反应，见碰撞环节）
+    if (p.fixed) { p.vx = 0; p.vy = 0; continue; }
+    // 刚发射：与固定粒子重叠期间直线飞出（不减速、不受力、不边界消失）
+    if (p.fresh) {
+      const touchingFixed = state.particles.some((q) =>
+        q.fixed && !q.dead && Math.hypot(q.x - p.x, q.y - p.y) < q.r + p.r + 2);
+      if (touchingFixed) {
+        p.x += p.vx; p.y += p.vy;
+        continue;
+      }
+      p.fresh = false; // 离开固定粒子：恢复正常反应与减速
+      if (p.zone === 'table') checkAmbientReactions(p);
+    }
     // 随机运动：很小的随机加速度，只在附近轻微晃动（质量小的稍活跃）
     const jitter = 0.04 * Math.min(2, 30 / p.m + 0.6);
     p.vx += (Math.random() - 0.5) * jitter;
@@ -934,13 +986,6 @@ function applyPhysics() {
       p.y += ddy / dd * push;
       const vn = p.vx * (ddx / dd) + p.vy * (ddy / dd);
       if (vn < 0) { p.vx -= 2 * vn * (ddx / dd); p.vy -= 2 * vn * (ddy / dd); }
-    }
-    // 漂入删除区：淡出删除（与发射区同时重叠按发射处理，见松手判定）
-    const dnx = Math.max(DELETE.x, Math.min(p.x, DELETE.x + DELETE.w));
-    const dny = Math.max(DELETE.y, Math.min(p.y, DELETE.y + DELETE.h));
-    if (Math.hypot(p.x - dnx, p.y - dny) < p.r) {
-      p.vanish = true;
-      log(`${p.sym} 进入删除区`);
     }
   }
 
@@ -1204,6 +1249,7 @@ function react(a, b) {
   const before = mark(a) + mark(b);
   reactCore(a, b);
   if (mark(a) + mark(b) !== before) {
+    a.fixed = false; b.fixed = false; // 反应后产物不再固定
     if (ambientRefreshDepth < 3) {
       ambientRefreshDepth++;
       for (const p of [a, b]) {
@@ -1227,13 +1273,14 @@ function chainReactions(p) {
   try {
     for (let i = 0; i < 10 && !p.dead; i++) {
       const partner = state.particles.find((q) =>
-        q !== p && !q.dead && q.zone === p.zone &&
+        q !== p && !q.dead && q.zone === p.zone && !q.fresh &&
         Math.hypot(q.x - p.x, q.y - p.y) < 130 && wouldReact(p, q));
       if (!partner) break;
       const before = p.sp + p.q + partner.sp + partner.q + (partner.dead ? '!' : '');
       reactCore(p, partner);
       // 无变化（不应发生）则终止，防死循环
       if (p.sp + p.q + partner.sp + partner.q + (partner.dead ? '!' : '') === before) break;
+      p.fixed = false; partner.fixed = false; // 反应后产物不再固定
     }
   } finally {
     chainDepth--;
@@ -1337,47 +1384,15 @@ function render() {
         ctx.stroke();
       }
     }
-    // 玩家名/序号（画在圆边内侧）
+    // 玩家名/序号（画在圆边外侧）
     const a = playerAngle(i, n);
     ctx.fillStyle = mine ? '#ffd54f' : '#8aa0c0';
     ctx.font = '12px sans-serif';
     ctx.fillText(mine ? '你' : '玩家' + (i + 1),
-      CX + Math.cos(a) * (TABLE_R - 40) - 10, CY + Math.sin(a) * (TABLE_R - 40));
+      CX + Math.cos(a) * (TABLE_R + 24) - 10, CY + Math.sin(a) * (TABLE_R + 24));
   }
 
-  // 玩家边缘固定的小圈离子：亚铁离子×2、亚铜离子×2、+1 Cl 离子×2
-  // 大小按相对质量比例（约为实际球的一半，避免遮住台边）
-  const EDGE_DECO = [
-    { sym: 'Fe²⁺', color: '#97a0aa', m: 56 },
-    { sym: 'Fe²⁺', color: '#97a0aa', m: 56 },
-    { sym: 'Cu⁺', color: '#c67a44', m: 64 },
-    { sym: 'Cu⁺', color: '#c67a44', m: 64 },
-    { sym: 'Cl⁺', color: '#cadda0', m: 35 },
-    { sym: 'Cl⁺', color: '#cadda0', m: 35 },
-  ];
-  for (let i = 0; i < n; i++) {
-    const a = playerAngle(i, n);
-    for (let d = 0; d < EDGE_DECO.length; d++) {
-      const deco = EDGE_DECO[d];
-      const r = ballRadius(deco.m) * 0.45;
-      // 固定在玩家所在位置附近的圆边上
-      const spread = (d / (EDGE_DECO.length - 1) - 0.5) * 0.9;
-      const ang = a + spread;
-      const x = CX + Math.cos(ang) * (TABLE_R - r - 3);
-      const y = CY + Math.sin(ang) * (TABLE_R - r - 3);
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = deco.color;
-      ctx.fill();
-      ctx.strokeStyle = '#666';
-      ctx.stroke();
-      ctx.fillStyle = textColorOn(deco.color);
-      ctx.font = 'bold ' + Math.max(8, Math.round(r * 0.85)) + 'px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(deco.sym, x, y + Math.max(3, Math.round(r * 0.3)));
-      ctx.textAlign = 'start';
-    }
-  }
+  // 玩家边缘的固定离子现为真实粒子（syncFixedDeco 生成），由下方粒子循环统一渲染
 
   // 粒子
   for (const p of state.particles) {
