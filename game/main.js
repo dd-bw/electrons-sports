@@ -12,6 +12,8 @@ const TABLE_R = 290;
 // 玩家右侧的准备区（外框 + 内框），纵向压缩上抬，下沿不与创造区重叠
 const DOCK = { x: 660, y: 60, w: 570, h: 340 };
 const LAUNCH = { x: 675, y: 75, w: 300, h: 60 };
+// 删除区：发射区旁边的回收框，进入的粒子淡出删除（与发射区同时重叠按发射处理）
+const DELETE = { x: 990, y: 75, w: 225, h: 60 };
 let dragging = null;
 
 // 全部发射：准备区粒子逐个入队，从炮台前侧固定点按有空位先后射出
@@ -50,12 +52,16 @@ canvas.addEventListener('mousemove', (e) => {
 canvas.addEventListener('mouseup', () => {
   if (!dragging) return;
   const p = dragging; dragging = null;
-  // 只要粒子与内框有一点点重叠并松手，就算发射
-  const overlap = p.x + p.r > LAUNCH.x && p.x - p.r < LAUNCH.x + LAUNCH.w &&
-                  p.y + p.r > LAUNCH.y && p.y - p.r < LAUNCH.y + LAUNCH.h;
-  if (overlap) {
+  const overlap = (z) => p.x + p.r > z.x && p.x - p.r < z.x + z.w &&
+                         p.y + p.r > z.y && p.y - p.r < z.y + z.h;
+  // 只要粒子与内框有一点点重叠并松手，就算发射（含同时进入删除区：发射优先）
+  if (overlap(LAUNCH)) {
     enqueueLaunch(p);
     log(`${p.sym} 已进入发射队列`);
+  } else if (overlap(DELETE)) {
+    // 仅进入删除区：淡出删除
+    p.vanish = true;
+    log(`${p.sym} 已移入删除区`);
   }
 });
 
@@ -63,7 +69,7 @@ canvas.addEventListener('mouseup', () => {
 const launchQueue = [];
 function enqueueLaunch(p) {
   p.zone = 'queue';
-  p.fading = false; p.alpha = 1; p.gas = false;
+  p.fading = false; p.alpha = 1; p.gas = false; p.vanish = false;
   p.x = -1000; p.y = -1000; p.vx = 0; p.vy = 0;
   launchQueue.push(p);
 }
@@ -866,6 +872,12 @@ function applyPhysics() {
   // 拖拽发射区内：随温度轻微晃动并在框内弹跳
   const thermal = Math.sqrt(dockTemp / 25);
   for (const p of dock) {
+    // 删除区淡出中的粒子：透明度衰减，结束后移除（释放内存）
+    if (p.vanish) {
+      p.alpha -= 0.06;
+      if (p.alpha <= 0) p.dead = true;
+      continue;
+    }
     if (p === dragging) continue;
     p.vx += (Math.random() - 0.5) * 0.04 * thermal;
     p.vy += (Math.random() - 0.5) * 0.04 * thermal;
@@ -918,11 +930,17 @@ function applyPhysics() {
     let dd = Math.hypot(ddx, ddy);
     if (dd < p.r) {
       if (dd === 0) { ddx = 0; ddy = 1; dd = 1; } // 圆心在框内：向下推出
-      const push = p.r - dd;
-      p.x += ddx / dd * push;
+      const push = p.r - dd;      p.x += ddx / dd * push;
       p.y += ddy / dd * push;
       const vn = p.vx * (ddx / dd) + p.vy * (ddy / dd);
       if (vn < 0) { p.vx -= 2 * vn * (ddx / dd); p.vy -= 2 * vn * (ddy / dd); }
+    }
+    // 漂入删除区：淡出删除（与发射区同时重叠按发射处理，见松手判定）
+    const dnx = Math.max(DELETE.x, Math.min(p.x, DELETE.x + DELETE.w));
+    const dny = Math.max(DELETE.y, Math.min(p.y, DELETE.y + DELETE.h));
+    if (Math.hypot(p.x - dnx, p.y - dny) < p.r) {
+      p.vanish = true;
+      log(`${p.sym} 进入删除区`);
     }
   }
 
@@ -1282,7 +1300,15 @@ function render() {
   ctx.strokeRect(DOCK.x, DOCK.y, DOCK.w, DOCK.h);
   ctx.strokeStyle = '#ffd54f';
   ctx.strokeRect(LAUNCH.x, LAUNCH.y, LAUNCH.w, LAUNCH.h);
+  // 删除区：发射区旁的红色虚线框
+  ctx.strokeStyle = '#ff5252';
+  ctx.strokeRect(DELETE.x, DELETE.y, DELETE.w, DELETE.h);
   ctx.setLineDash([]);
+  ctx.fillStyle = '#ff8a80';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🗑 删除区', DELETE.x + DELETE.w / 2, DELETE.y + DELETE.h + 18);
+  ctx.textAlign = 'start';
   // 发射区右上角显示当前温度
   ctx.fillStyle = dockTemp > 25 ? '#ff8a65' : '#7cc4ff';
   ctx.font = 'bold 14px sans-serif';
